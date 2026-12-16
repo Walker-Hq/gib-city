@@ -3,204 +3,374 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GiB City 0.3</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GiB City — Build 0.4</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#07111e;color:#eaf5ff;font-family:Arial;overflow:hidden}
+body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial,sans-serif}
 #game{position:fixed;inset:0}
-canvas{display:block}
-.panel{position:fixed;background:#081827df;border:1px solid #39bdf455;border-radius:13px;padding:14px;backdrop-filter:blur(12px);box-shadow:0 10px 35px #0008}
-#top{top:14px;left:14px;right:14px;display:flex;justify-content:space-between;align-items:center;gap:10px}
-#left{top:88px;left:14px;width:230px}
-#help{bottom:14px;right:14px;font-size:13px;line-height:1.7}
-h1{font-size:20px;color:#63d7ff;letter-spacing:3px;margin:0}
-p{font-size:13px;color:#c5d9e8}
-button,select{background:#12314a;color:white;border:1px solid #48c9f4;border-radius:8px;padding:10px;cursor:pointer}
-button:hover{background:#1b4968}
-.small{font-size:12px;color:#8faec3}
-#status{font-size:12px;color:#8fe8bd}
-#cityPicker{position:fixed;inset:0;display:grid;place-items:center;background:#03101bee;z-index:5}
-#cityCard{width:min(440px,92vw);padding:25px;text-align:center}
-#cityCard h2{color:#63d7ff}
-#cityCard select{width:100%}
-#enterBtn{width:100%;margin-top:10px;font-weight:bold}
-@media(max-width:650px){
- #left{width:180px;top:95px}
- #help{display:none}
- h1{font-size:16px}
+#topbar{position:fixed;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;pointer-events:none}
+.panel{background:rgba(5,15,29,.88);border:1px solid #1c4968;border-radius:12px;padding:11px 14px;box-shadow:0 5px 25px #0008}
+#brand{font-weight:900;letter-spacing:2px;color:#42caff;font-size:20px}
+#citySelect{background:#10253a;color:white;border:1px solid #28749c;border-radius:7px;padding:8px}
+#status{font-size:12px;color:#9fc5df;margin-top:5px}
+#controls{position:fixed;bottom:15px;left:15px;max-width:290px;font-size:12px;line-height:1.8}
+#interaction{position:fixed;bottom:22%;left:50%;transform:translateX(-50%);background:#071827eF;border:1px solid #42caff;border-radius:10px;padding:12px 18px;display:none;text-align:center;font-weight:bold}
+#crosshair{position:fixed;left:50%;top:50%;width:5px;height:5px;border-radius:50%;background:#fff;opacity:.65;pointer-events:none}
+#rightInfo{position:fixed;right:15px;bottom:15px;text-align:right;font-size:12px}
+#message{position:fixed;top:85px;left:50%;transform:translateX(-50%);background:#09243b;border:1px solid #2383b4;padding:10px 16px;border-radius:8px;display:none}
+button{background:#123653;color:white;border:1px solid #2782ad;border-radius:7px;padding:8px 12px;cursor:pointer}
+button:hover{background:#1b5278}
+@media(max-width:600px){
+ #brand{font-size:15px}
+ #controls{font-size:10px;max-width:220px}
 }
 </style>
 </head>
 <body>
-
 <div id="game"></div>
 
-<div id="top" class="panel">
- <h1>GiB CITY</h1>
- <div>
-  <span id="status">Preparing...</span>
-  <button id="changeCity">Change city</button>
+<div id="topbar">
+ <div class="panel">
+  <div id="brand">GiB CITY</div>
+  <div id="status">Connecting to city...</div>
  </div>
-</div>
-
-<div id="left" class="panel">
- <strong id="cityName">Choose your city</strong>
- <p id="playerCount">Players nearby: 1</p>
- <p class="small">Explore the city. Meet friends. Build your virtual life.</p>
- <p class="small">BUILD 0.3</p>
-</div>
-
-<div id="help" class="panel">
- <strong>CONTROLS</strong><br>
- MOVE: WASD / Arrows<br>
- RUN: Shift<br>
- JUMP: Space<br>
- LOOK: Drag mouse<br>
- ZOOM: Mouse wheel
-</div>
-
-<div id="cityPicker">
- <div id="cityCard" class="panel">
-  <h2>WELCOME TO GiB CITY</h2>
-  <p>Choose your starting city.</p>
+ <div class="panel">
   <select id="citySelect">
-   <option>Kampala</option>
-   <option>Entebbe</option>
-   <option>Mombasa</option>
-   <option>Cape Town</option>
+   <option value="kampala">Kampala</option>
+   <option value="entebbe">Entebbe</option>
+   <option value="mombasa">Mombasa</option>
+   <option value="cape-town">Cape Town</option>
   </select>
-  <button id="enterBtn">ENTER GiB CITY</button>
-  <p class="small">Your virtual world starts here.</p>
  </div>
+</div>
+
+<div id="controls" class="panel">
+ <b>ON FOOT</b><br>
+ W A S D / Arrow keys — Move<br>
+ Mouse drag — Look around<br>
+ Mouse wheel — Zoom<br>
+ Space — Jump<br>
+ Shift — Run<br>
+ E — Enter nearby car<br>
+ <hr style="border-color:#23445c">
+ <b>DRIVING</b><br>
+ W / Up — Accelerate<br>
+ S / Down — Reverse<br>
+ A / D — Steer<br>
+ Shift — Extra acceleration<br>
+ Space — Brake<br>
+ F — Exit vehicle
+</div>
+
+<div id="interaction"></div>
+<div id="crosshair"></div>
+<div id="message"></div>
+<div id="rightInfo" class="panel">
+ <div id="mode">MODE: WALKING</div>
+ <div id="players">Players online: 1</div>
+ <div id="speed">Speed: 0</div>
 </div>
 
 <script type="module">
-import * as THREE from
-'https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js';
-
-import {initializeApp} from
-'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
-
-import {getAuth,signInAnonymously} from
-'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
-
+import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import {
- getDatabase,ref,set,onValue,onDisconnect
-} from
-'https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js';
+ getDatabase, ref, set, onValue, onDisconnect, remove
+} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
+import {
+ getAuth, signInAnonymously, onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 
-/* FIREBASE CONFIGURATION */
-const firebaseConfig={
- apiKey:"AIzaSyDJQEgdnL_cdhCpwcQvp2OHkXkEvCFW1FE",
- authDomain:"gib-city.firebaseapp.com",
- databaseURL:"https://gib-city-default-rtdb.firebaseio.com",
- projectId:"gib-city",
- storageBucket:"gib-city.firebasestorage.app",
- messagingSenderId:"421440829761",
- appId:"1:421440829761:web:87c545070d33da93c849c0",
- measurementId:"G-4VSF325GQ0"
+/* FIREBASE CONFIG */
+const firebaseConfig = {
+ apiKey: "AIzaSyDJQEgdnL_cdhCpwcQvp2OHkXkEvCFW1FE",
+ authDomain: "gib-city.firebaseapp.com",
+ databaseURL: "https://gib-city-default-rtdb.firebaseio.com",
+ projectId: "gib-city",
+ storageBucket: "gib-city.firebasestorage.app",
+ messagingSenderId: "421440829761",
+ appId: "1:421440829761:web:87c545070d33da93c849c0",
+ measurementId: "G-4VSF325GQ0"
 };
 
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+const auth = getAuth(app);
+
+const game = document.getElementById("game");
+const statusText = document.getElementById("status");
+const interaction = document.getElementById("interaction");
+const messageBox = document.getElementById("message");
+const citySelect = document.getElementById("citySelect");
+
+let currentCity = citySelect.value;
+let myUid = null;
+let unsubscribePlayers = null;
+let lastFirebaseWrite = 0;
+let remotePlayers = {};
+let remoteCars = {};
+let isDriving = false;
+let currentCar = null;
+let nearbyCar = null;
+let carSpeed = 0;
+let playerYVelocity = 0;
+let isJumping = false;
+let cameraYaw = 0;
+let cameraPitch = 0.28;
+let cameraDistance = 10;
+let mouseDown = false;
+let lastMouseX = 0;
+let lastMouseY = 0;
+
+const keys = {};
+const clock = new THREE.Clock();
+const solidObjects = [];
+const cars = [];
+const worldSize = 500;
+
 /* THREE.JS WORLD */
-const scene=new THREE.Scene();
-scene.background=new THREE.Color(0x8bc5e5);
-scene.fog=new THREE.Fog(0x8bc5e5,130,600);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87b9d5);
+scene.fog = new THREE.Fog(0x87b9d5, 180, 650);
 
-const camera=new THREE.PerspectiveCamera(
- 65,innerWidth/innerHeight,.1,1200
-);
+const camera = new THREE.PerspectiveCamera(65, innerWidth/innerHeight, 0.1, 1200);
+camera.position.set(0,8,15);
 
-const renderer=new THREE.WebGLRenderer({antialias:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+const renderer = new THREE.WebGLRenderer({antialias:true});
 renderer.setSize(innerWidth,innerHeight);
-renderer.shadowMap.enabled=true;
-renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-renderer.outputColorSpace=THREE.SRGBColorSpace;
-renderer.toneMapping=THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure=1.1;
-document.querySelector('#game').appendChild(renderer.domElement);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+game.appendChild(renderer.domElement);
 
-/* LIGHTS */
-scene.add(new THREE.HemisphereLight(0xdff4ff,0x354b3b,2));
+scene.add(new THREE.HemisphereLight(0xc5e5ff,0x34402b,2));
 
-const sun=new THREE.DirectionalLight(0xfff1d7,2.8);
-sun.position.set(65,90,45);
-sun.castShadow=true;
+const sun = new THREE.DirectionalLight(0xffffff,2.5);
+sun.position.set(-100,180,80);
+sun.castShadow = true;
 sun.shadow.mapSize.set(2048,2048);
-sun.shadow.camera.left=-100;
-sun.shadow.camera.right=100;
-sun.shadow.camera.top=100;
-sun.shadow.camera.bottom=-100;
+sun.shadow.camera.left = -250;
+sun.shadow.camera.right = 250;
+sun.shadow.camera.top = 250;
+sun.shadow.camera.bottom = -250;
 scene.add(sun);
 
 /* MATERIALS */
-const mat=(color,roughness=.85)=>new THREE.MeshStandardMaterial({color,roughness});
+const mat = (color,roughness=.8,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
 
-const grassMat=mat(0x426d4b);
-const roadMat=mat(0x252d37);
-const pavementMat=mat(0x92999b);
-const whiteMat=mat(0xe9e5d9);
-const glassMat=new THREE.MeshStandardMaterial({
- color:0x70b8d5,metalness:.35,roughness:.22
+const grassMat = mat(0x4d7651);
+const roadMat = mat(0x252c34);
+const sidewalkMat = mat(0x92999b);
+const whiteMat = mat(0xffffff);
+const windowMat = new THREE.MeshStandardMaterial({
+ color:0x8bd5ed,metalness:.5,roughness:.22
 });
-const darkGlassMat=new THREE.MeshStandardMaterial({
- color:0x183c50,metalness:.45,roughness:.25
-});
-const trunkMat=mat(0x64452c);
-
-const buildingMats=[
- 0xb8b1a0,0x9baeb5,0xc6b18e,
- 0x8c9eaa,0xd1c8b5,0x8caa9a,
- 0xaaa4a0,0xc4cbd0
-].map(c=>mat(c));
-
-/* OBJECT HELPER */
-function addBox(w,h,d,material,x,y,z,shadows=true){
- const mesh=new THREE.Mesh(
-  new THREE.BoxGeometry(w,h,d),material
- );
- mesh.position.set(x,y,z);
- mesh.castShadow=shadows;
- mesh.receiveShadow=true;
- scene.add(mesh);
- return mesh;
-}
 
 /* GROUND */
-const ground=new THREE.Mesh(
- new THREE.PlaneGeometry(1000,1000),grassMat
+const ground = new THREE.Mesh(
+ new THREE.PlaneGeometry(worldSize*2,worldSize*2),
+ grassMat
 );
 ground.rotation.x=-Math.PI/2;
 ground.receiveShadow=true;
 scene.add(ground);
 
+function addBox(x,y,z,w,h,d,material,group=scene){
+ const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);
+ mesh.position.set(x,y,z);
+ mesh.castShadow=true;
+ mesh.receiveShadow=true;
+ group.add(mesh);
+ return mesh;
+}
+
 /* ROADS */
 function road(x,z,w,d){
- addBox(w,.12,d,roadMat,x,.06,z,false);
+ const r=addBox(x,.035,z,w,.07,d,roadMat);
+ r.receiveShadow=true;
 }
 
-road(0,0,1000,15);
-road(0,0,15,1000);
+road(0,0,worldSize*2,24);
+road(0,0,24,worldSize*2);
 
 /* ROAD MARKINGS */
-for(let i=-480;i<=480;i+=12){
- addBox(5,.025,.22,whiteMat,i,.13,0,false);
- addBox(.22,.025,5,whiteMat,0,.13,i,false);
+for(let i=-480;i<=480;i+=18){
+ addBox(i,.08,0,8,.025,.22,whiteMat);
+ addBox(0,.08,i,.22,.025,8,whiteMat);
 }
 
-/* PAVEMENTS */
+/* SIDEWALKS */
 for(const side of [-1,1]){
- addBox(1000,.3,4,pavementMat,0,.15,side*10,false);
- addBox(4,.3,1000,pavementMat,side*10,.15,0,false);
+ addBox(0,.08,side*14,worldSize*2,.16,3,sidewalkMat);
+ addBox(side*14,.08,0,3,.16,worldSize*2,sidewalkMat);
 }
 
-/* COLLISION SYSTEM */
-const solidObjects=[];
+/* BUILDINGS */
+function createBuilding(x,z){
+ const w=12+Math.random()*9;
+ const d=12+Math.random()*9;
+ const h=12+Math.random()*48;
+ const colors=[0x8c969e,0xb3a18b,0x687d8d,0x9a8c83,0xc1b9a6,0x66766f];
+ const buildingMat=mat(colors[Math.floor(Math.random()*colors.length)]);
+ const building=new THREE.Group();
+ building.position.set(x,0,z);
 
-function collides(x,z){
- const radius=.85;
+ addBox(0,h/2,0,w,h,d,buildingMat,building);
 
+ /* Windows */
+ const floors=Math.max(2,Math.floor(h/4));
+ const columns=Math.max(2,Math.floor(w/3));
+ for(let floor=1;floor<floors;floor++){
+  for(let col=0;col<columns;col++){
+   const wx=-w/2+1.5+col*(w-3)/Math.max(1,columns-1);
+   const wy=floor*3.4;
+   addBox(wx,wy,-d/2-.025,1.15,1.5,.06,windowMat,building);
+   addBox(wx,wy,d/2+.025,1.15,1.5,.06,windowMat,building);
+  }
+ }
+ scene.add(building);
+
+ solidObjects.push({
+  type:"building",
+  minX:x-w/2-1,
+  maxX:x+w/2+1,
+  minZ:z-d/2-1,
+  maxZ:z+d/2+1
+ });
+}
+
+/* CITY BLOCKS */
+for(let x=-450;x<=450;x+=36){
+ for(let z=-450;z<=450;z+=36){
+  if(Math.abs(x)<27 || Math.abs(z)<27) continue;
+  createBuilding(x+(Math.random()-.5)*5,z+(Math.random()-.5)*5);
+ }
+}
+
+/* TREES */
+function createTree(x,z){
+ const tree=new THREE.Group();
+ tree.position.set(x,0,z);
+
+ const trunk= new THREE.Mesh(
+  new THREE.CylinderGeometry(.25,.4,3,7),
+  mat(0x62452c)
+ );
+ trunk.position.y=1.5;
+ trunk.castShadow=true;
+ tree.add(trunk);
+
+ const leaves=new THREE.Mesh(
+  new THREE.SphereGeometry(2.1,8,7),
+  mat(0x236b3d)
+ );
+ leaves.position.y=4;
+ leaves.castShadow=true;
+ tree.add(leaves);
+
+ scene.add(tree);
+ solidObjects.push({type:"tree",x,z,radius:1.4});
+}
+
+for(let i=-420;i<=420;i+=35){
+ if(Math.abs(i)<35)continue;
+ createTree(i,17);
+ createTree(i,-17);
+ createTree(17,i);
+ createTree(-17,i);
+}
+
+/* PLAYER */
+function createCharacter(color=0x20aaff){
+ const group=new THREE.Group();
+ const body=addBox(0,1.25,0,.8,1.1,.45,mat(color),group);
+ body.position.y=1.25;
+
+ const head=new THREE.Mesh(
+  new THREE.SphereGeometry(.32,16,12),
+  mat(0xe2b99b)
+ );
+ head.position.y=2.05;
+ head.castShadow=true;
+ group.add(head);
+
+ const legs=[];
+ for(const side of [-1,1]){
+  const leg=addBox(side*.2,.45,0,.27,.85,.3,mat(0x172b48),group);
+  legs.push(leg);
+ }
+ group.userData.legs=legs;
+ group.userData.body=body;
+ scene.add(group);
+ return group;
+}
+
+const player=createCharacter();
+player.position.set(0,0,20);
+
+/* VEHICLES */
+function createCar(color=0xd52e36){
+ const car=new THREE.Group();
+
+ const bodyMat=mat(color,.35,.25);
+ const glassMat=new THREE.MeshStandardMaterial({
+  color:0x193b50,metalness:.55,roughness:.2
+ });
+
+ addBox(0,.85,0,2.2,.75,4.2,bodyMat,car);
+ addBox(0,1.48,-.25,1.75,.8,2.2,glassMat,car);
+
+ /* Front and rear lights */
+ for(const side of [-1,1]){
+  addBox(side*.72,.88,-2.12,.35,.22,.08,mat(0xfff0b0),car);
+  addBox(side*.72,.88,2.12,.35,.22,.08,mat(0xff2222),car);
+ }
+
+ const wheels=[];
+ for(const x of [-1.08,1.08]){
+  for(const z of [-1.35,1.35]){
+   const wheel=new THREE.Mesh(
+    new THREE.CylinderGeometry(.42,.42,.3,16),
+    mat(0x111318)
+   );
+   wheel.rotation.z=Math.PI/2;
+   wheel.position.set(x,.45,z);
+   wheel.castShadow=true;
+   car.add(wheel);
+   wheels.push(wheel);
+  }
+ }
+
+ car.userData.wheels=wheels;
+ car.userData.speed=0;
+ car.userData.occupied=false;
+ scene.add(car);
+ return car;
+}
+
+/* PARKED CARS ON MAIN ROADS */
+const carColors=[0xd52e36,0x1677c8,0xe5e5e5,0x20252d,0xe5b52e,0x23845c,0x8b5ac2];
+
+for(let i=0;i<12;i++){
+ const car=createCar(carColors[i%carColors.length]);
+ const side=i%2===0?1:-1;
+ car.position.set(-95+i*17,0,side*7);
+ car.rotation.y=0;
+ cars.push(car);
+}
+
+for(let i=0;i<8;i++){
+ const car=createCar(carColors[(i+3)%carColors.length]);
+ const side=i%2===0?1:-1;
+ car.position.set(side*7,0,-95+i*20);
+ car.rotation.y=Math.PI/2;
+ cars.push(car);
+}
+
+/* COLLISION */
+function collides(x,z,radius=.85){
  for(const o of solidObjects){
   if(o.type==="tree"){
    const dx=x-o.x;
@@ -217,436 +387,448 @@ function collides(x,z){
  return false;
 }
 
-/* BUILDINGS */
-function createBuilding(x,z){
- const w=8+Math.random()*8;
- const d=8+Math.random()*8;
- const floors=2+Math.floor(Math.random()*7);
- const h=floors*3.1;
- const material=buildingMats[
-  Math.floor(Math.random()*buildingMats.length)
- ];
+/* CAR COLLISION */
+function carBlocked(x,z,ignoreCar){
+ if(collides(x,z,1.7))return true;
 
- const group=new THREE.Group();
+ for(const other of cars){
+  if(other===ignoreCar)continue;
+  if(other.userData.occupied && other===currentCar)continue;
+  const dx=x-other.position.x;
+  const dz=z-other.position.z;
+  if(dx*dx+dz*dz<3.3**2)return true;
+ }
+ return false;
+}
 
- const body=new THREE.Mesh(
-  new THREE.BoxGeometry(w,h,d),material
- );
- body.position.y=h/2;
- body.castShadow=true;
- body.receiveShadow=true;
- group.add(body);
+/* INPUT */
+window.addEventListener("keydown",e=>{
+ keys[e.key.toLowerCase()]=true;
+ if([" ","arrowup","arrowdown","arrowleft","arrowright"].includes(e.key.toLowerCase()))e.preventDefault();
 
- /* FRONT AND BACK WINDOWS */
- const columns=Math.max(2,Math.floor(w/2.5));
+ if(e.key.toLowerCase()==="e")enterCar();
+ if(e.key.toLowerCase()==="f")exitCar();
+});
 
- for(let floor=0;floor<floors;floor++){
-  const y=1.5+floor*3.1;
+window.addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
 
-  for(let col=0;col<columns;col++){
-   const wx=-w/2+1.2+col*2.5;
-   if(Math.abs(wx)>w/2-.7)continue;
+renderer.domElement.addEventListener("mousedown",e=>{
+ mouseDown=true;
+ lastMouseX=e.clientX;
+ lastMouseY=e.clientY;
+});
+window.addEventListener("mouseup",()=>mouseDown=false);
+window.addEventListener("mousemove",e=>{
+ if(!mouseDown)return;
+ const dx=e.clientX-lastMouseX;
+ const dy=e.clientY-lastMouseY;
+ cameraYaw-=dx*.005;
+ cameraPitch=Math.max(.08,Math.min(.85,cameraPitch+dy*.003));
+ lastMouseX=e.clientX;
+ lastMouseY=e.clientY;
+});
+renderer.domElement.addEventListener("wheel",e=>{
+ cameraDistance=Math.max(4,Math.min(22,cameraDistance+e.deltaY*.01));
+});
 
-   const windowMaterial=Math.random()>.5?
-    glassMat:darkGlassMat;
+/* VEHICLE INTERACTION */
+function findNearbyCar(){
+ let best=null;
+ let bestDistance=5.5;
 
-   const win=new THREE.Mesh(
-    new THREE.BoxGeometry(1.15,1.65,.09),
-    windowMaterial
-   );
-   win.position.set(wx,y,d/2+.05);
-   group.add(win);
+ for(const car of cars){
+  if(car.userData.occupied)continue;
+  const dx=player.position.x-car.position.x;
+  const dz=player.position.z-car.position.z;
+  const distance=Math.sqrt(dx*dx+dz*dz);
+  if(distance<bestDistance){
+   bestDistance=distance;
+   best=car;
+  }
+ }
+ return best;
+}
 
-   const back=win.clone();
-   back.position.set(wx,y,-d/2-.05);
-   group.add(back);
+function enterCar(){
+ if(isDriving || !nearbyCar)return;
+
+ currentCar=nearbyCar;
+ currentCar.userData.occupied=true;
+ currentCar.userData.speed=0;
+ isDriving=true;
+ player.visible=false;
+ carSpeed=0;
+
+ showMessage("You entered a vehicle!");
+ updateMode();
+}
+
+function exitCar(){
+ if(!isDriving || !currentCar)return;
+
+ const side=new THREE.Vector3(2,0,0);
+ side.applyAxisAngle(new THREE.Vector3(0,1,0),currentCar.rotation.y);
+
+ const exitX=currentCar.position.x+side.x;
+ const exitZ=currentCar.position.z+side.z;
+
+ if(collides(exitX,exitZ,.85)){
+  showMessage("There is no room to exit here.");
+  return;
+ }
+
+ player.position.set(exitX,0,exitZ);
+ player.visible=true;
+ currentCar.userData.occupied=false;
+ currentCar.userData.speed=0;
+ currentCar=null;
+ carSpeed=0;
+ isDriving=false;
+
+ showMessage("You left the vehicle.");
+ updateMode();
+}
+
+function updateMode(){
+ document.getElementById("mode").textContent=
+  isDriving?"MODE: DRIVING":"MODE: WALKING";
+}
+
+/* MESSAGES */
+let messageTimer;
+function showMessage(text){
+ messageBox.textContent=text;
+ messageBox.style.display="block";
+ clearTimeout(messageTimer);
+ messageTimer=setTimeout(()=>messageBox.style.display="none",2200);
+}
+
+/* PLAYER MOVEMENT */
+function movePlayer(delta){
+ let forward=0;
+ let sideways=0;
+
+ if(keys.w||keys.arrowup)forward+=1;
+ if(keys.s||keys.arrowdown)forward-=1;
+ if(keys.a||keys.arrowleft)sideways-=1;
+ if(keys.d||keys.arrowright)sideways+=1;
+
+ const length=Math.hypot(forward,sideways);
+ if(length>0){
+  forward/=length;
+  sideways/=length;
+
+  const speed=keys.shift?13:7;
+  const direction=new THREE.Vector3(
+   Math.sin(cameraYaw),
+   0,
+   Math.cos(cameraYaw)
+  );
+  const right=new THREE.Vector3(
+   Math.cos(cameraYaw),
+   0,
+   -Math.sin(cameraYaw)
+  );
+
+  const dx=(direction.x*forward+right.x*sideways)*speed*delta;
+  const dz=(direction.z*forward+right.z*sideways)*speed*delta;
+
+  const nx=player.position.x+dx;
+  const nz=player.position.z+dz;
+
+  if(!collides(nx,player.position.z))player.position.x=nx;
+  if(!collides(player.position.x,nz))player.position.z=nz;
+
+  player.rotation.y=Math.atan2(dx,dz);
+ }
+
+ if(keys[" "]&&!isJumping){
+  playerYVelocity=7;
+  isJumping=true;
+ }
+ if(isJumping){
+  playerYVelocity-=18*delta;
+  player.position.y+=playerYVelocity*delta;
+  if(player.position.y<=0){
+   player.position.y=0;
+   playerYVelocity=0;
+   isJumping=false;
   }
  }
 
- /* ROOF */
- const roof=new THREE.Mesh(
-  new THREE.BoxGeometry(w+.3,.35,d+.3),
-  mat(0x68747b)
- );
- roof.position.y=h+.15;
- group.add(roof);
-
- /* SHOP FRONT */
- if(floors<=4){
-  const shop=new THREE.Mesh(
-   new THREE.BoxGeometry(w*.65,2.3,.12),
-   new THREE.MeshStandardMaterial({
-    color:0x123f58,metalness:.3,roughness:.3
-   })
-  );
-  shop.position.set(0,1.25,d/2+.1);
-  group.add(shop);
- }
-
- group.position.set(x,0,z);
- scene.add(group);
-
- /* BUILDING COLLISION */
- solidObjects.push({
-  type:"building",
-  minX:x-w/2-.8,
-  maxX:x+w/2+.8,
-  minZ:z-d/2-.8,
-  maxZ:z+d/2+.8
- });
-}
-
-/* EXPANDED CITY BLOCKS */
-for(let x=-450;x<=450;x+=36){
- for(let z=-450;z<=450;z+=36){
-
-  /* Keep main roads clear */
-  if(Math.abs(x)<25||Math.abs(z)<25)continue;
-
-  createBuilding(
-   x+(Math.random()-.5)*5,
-   z+(Math.random()-.5)*5
-  );
+ const moving=length>0;
+ const legs=player.userData.legs;
+ if(moving){
+  const swing=Math.sin(performance.now()*.012)*.45;
+  legs[0].rotation.x=swing;
+  legs[1].rotation.x=-swing;
+ }else{
+  legs[0].rotation.x=0;
+  legs[1].rotation.x=0;
  }
 }
 
-/* TREES */
-const leafMats=[
- mat(0x236b3e),mat(0x347d47),mat(0x548c4b)
-];
+/* DRIVING */
+function driveCar(delta){
+ if(!currentCar)return;
 
-function createTree(x,z){
- const trunk=new THREE.Mesh(
-  new THREE.CylinderGeometry(.22,.32,2.5,8),
-  trunkMat
+ let acceleration=0;
+ if(keys.w||keys.arrowup)acceleration=keys.shift?30:19;
+ if(keys.s||keys.arrowdown)acceleration=-13;
+
+ carSpeed+=acceleration*delta;
+
+ if(keys[" "])carSpeed*=Math.pow(.05,delta);
+ carSpeed=Math.max(-9,Math.min(32,carSpeed));
+
+ const steering=(keys.a||keys.arrowleft?-1:0)+(keys.d||keys.arrowright?1:0);
+
+ if(Math.abs(carSpeed)>.4){
+  currentCar.rotation.y+=steering*delta*1.8*Math.sign(carSpeed);
+ }
+
+ const forward=new THREE.Vector3(
+  Math.sin(currentCar.rotation.y),
+  0,
+  -Math.cos(currentCar.rotation.y)
  );
- trunk.position.set(x,1.25,z);
- trunk.castShadow=true;
- scene.add(trunk);
 
- const leaves=new THREE.Mesh(
-  new THREE.SphereGeometry(1.7,9,8),
-  leafMats[Math.floor(Math.random()*leafMats.length)]
+ const nx=currentCar.position.x+forward.x*carSpeed*delta;
+ const nz=currentCar.position.z+forward.z*carSpeed*delta;
+
+ if(!carBlocked(nx,nz,currentCar)){
+  currentCar.position.x=nx;
+  currentCar.position.z=nz;
+ }else{
+  carSpeed=0;
+ }
+
+ currentCar.userData.speed=carSpeed;
+
+ for(const wheel of currentCar.userData.wheels){
+  wheel.rotation.x-=carSpeed*delta*1.5;
+ }
+}
+
+/* CAMERA */
+const cameraTarget=new THREE.Vector3();
+
+function updateCamera(delta){
+ const target=isDriving&&currentCar?currentCar.position:player.position;
+ const yaw=cameraYaw;
+ const distance=cameraDistance;
+
+ const offset=new THREE.Vector3(
+  Math.sin(yaw)*distance,
+  4+cameraPitch*7,
+  Math.cos(yaw)*distance
  );
- leaves.position.set(x,3.3,z);
- leaves.scale.set(1,1.2,1);
- leaves.castShadow=true;
- scene.add(leaves);
 
- solidObjects.push({
-  type:"tree",
-  x:x,z:z,radius:1.3
+ if(isDriving&&currentCar){
+  offset.applyAxisAngle(new THREE.Vector3(0,1,0),currentCar.rotation.y);
+ }
+
+ cameraTarget.set(target.x,target.y+1.4,target.z);
+ const desired=cameraTarget.clone().add(offset);
+
+ camera.position.lerp(desired,Math.min(1,delta*5));
+ camera.lookAt(cameraTarget);
+}
+
+/* MULTIPLAYER */
+function cityPlayersPath(){
+ return `cities/${currentCity}/players`;
+}
+
+function makeRemoteCharacter(uid){
+ const colors=[0xff9e35,0x39d6a1,0xc47bff,0xff668b,0xe5e5e5];
+ const avatar=createCharacter(colors[uid.length%colors.length]);
+ avatar.userData.uid=uid;
+ return avatar;
+}
+
+function makeRemoteCar(uid){
+ const colors=[0x1e9bd7,0xe2a52a,0x8a55c7,0x43a878];
+ const car=createCar(colors[uid.length%colors.length]);
+ car.userData.remote=true;
+ return car;
+}
+
+function listenToCity(){
+ if(unsubscribePlayers){
+  unsubscribePlayers();
+  unsubscribePlayers=null;
+ }
+
+ remotePlayers={};
+ remoteCars={};
+
+ for(const [uid,avatar] of Object.entries(remoteAvatars)){
+  scene.remove(avatar);
+ }
+ for(const [uid,car] of Object.entries(remoteCars)){
+  scene.remove(car);
+ }
+ remoteAvatars={};
+ remoteCars={};
+
+ if(!myUid)return;
+
+ const playersRef=ref(db,cityPlayersPath());
+ unsubscribePlayers=onValue(playersRef,snapshot=>{
+  const data=snapshot.val()||{};
+  let count=1;
+
+  for(const [uid,p] of Object.entries(data)){
+   if(uid===myUid)continue;
+   count++;
+
+   if(!remoteAvatars[uid]){
+    remoteAvatars[uid]=makeRemoteCharacter(uid);
+   }
+
+   const avatar=remoteAvatars[uid];
+
+   if(p.vehicle && p.vehicle.active){
+    avatar.visible=false;
+    if(!remoteCars[uid])remoteCars[uid]=makeRemoteCar(uid);
+
+    const remoteCar=remoteCars[uid];
+    remoteCar.visible=true;
+    remoteCar.position.set(p.vehicle.x||0,0,p.vehicle.z||0);
+    remoteCar.rotation.y=p.vehicle.rotation||0;
+   }else{
+    avatar.visible=true;
+    avatar.position.set(p.x||0,0,p.z||0);
+    avatar.rotation.y=p.rotation||0;
+
+    if(remoteCars[uid])remoteCars[uid].visible=false;
+   }
+  }
+
+  for(const uid of Object.keys(remoteAvatars)){
+   if(!data[uid]){
+    scene.remove(remoteAvatars[uid]);
+    delete remoteAvatars[uid];
+   }
+  }
+
+  for(const uid of Object.keys(remoteCars)){
+   if(!data[uid]){
+    scene.remove(remoteCars[uid]);
+    delete remoteCars[uid];
+   }
+  }
+
+  document.getElementById("players").textContent="Players online: "+count;
  });
 }
 
-/* TREE LINED STREETS */
-for(let i=-450;i<=450;i+=16){
- createTree(i,13);
- createTree(i,-13);
- createTree(13,i);
- createTree(-13,i);
-}
+let remoteAvatars={};
 
-/* STREETLIGHTS */
-const poleMat=mat(0x293744);
-const bulbMat=new THREE.MeshStandardMaterial({
- color:0xffdf91,
- emissive:0xffc45a,
- emissiveIntensity:1
-});
+async function publishPosition(){
+ if(!myUid)return;
 
-function createLamp(x,z){
- const pole=new THREE.Mesh(
-  new THREE.CylinderGeometry(.08,.12,5,8),poleMat
- );
- pole.position.set(x,2.5,z);
- scene.add(pole);
+ const playerRef=ref(db,`${cityPlayersPath()}/${myUid}`);
+ const data={
+  x:isDriving&&currentCar?currentCar.position.x:player.position.x,
+  z:isDriving&&currentCar?currentCar.position.z:player.position.z,
+  rotation:isDriving&&currentCar?currentCar.rotation.y:player.rotation.y,
+  city:currentCity,
+  updatedAt:Date.now(),
+  vehicle:isDriving&&currentCar?{
+   active:true,
+   x:currentCar.position.x,
+   z:currentCar.position.z,
+   rotation:currentCar.rotation.y
+  }:{active:false}
+ };
 
- const arm=new THREE.Mesh(
-  new THREE.BoxGeometry(1.4,.09,.09),poleMat
- );
- arm.position.set(x+.55,4.8,z);
- scene.add(arm);
-
- const bulb=new THREE.Mesh(
-  new THREE.SphereGeometry(.22,8,8),bulbMat
- );
- bulb.position.set(x+1.15,4.7,z);
- scene.add(bulb);
-}
-
-for(let i=-420;i<=420;i+=40){
- createLamp(i,11.7);
- createLamp(i,-11.7);
- createLamp(11.7,i);
- createLamp(-11.7,i);
-}
-
-/* PLAYER */
-const avatar=new THREE.Group();
-scene.add(avatar);
-
-const skinMat=mat(0x9a674a);
-const shirtMat=mat(0x12a9dc);
-const pantsMat=mat(0x263b59);
-const shoeMat=mat(0x151b23);
-
-function addPart(parent,geometry,material,x,y,z){
- const mesh=new THREE.Mesh(geometry,material);
- mesh.position.set(x,y,z);
- mesh.castShadow=true;
- mesh.receiveShadow=true;
- parent.add(mesh);
- return mesh;
-}
-
-addPart(avatar,new THREE.BoxGeometry(.8,.85,.42),
- shirtMat,0,1.35,0);
-
-addPart(avatar,new THREE.SphereGeometry(.27,16,12),
- skinMat,0,2.02,0);
-
-addPart(avatar,new THREE.BoxGeometry(.16,.7,.18),
- pantsMat,-.2,.6,0);
-
-addPart(avatar,new THREE.BoxGeometry(.16,.7,.18),
- pantsMat,.2,.6,0);
-
-addPart(avatar,new THREE.BoxGeometry(.2,.16,.36),
- shoeMat,-.2,.17,.08);
-
-addPart(avatar,new THREE.BoxGeometry(.2,.16,.36),
- shoeMat,.2,.17,.08);
-
-/* CONTROLS */
-let yaw=0;
-let pitch=.22;
-let camDist=9;
-let vy=0;
-let grounded=true;
-let city="Kampala";
-
-const keys={};
-
-addEventListener("keydown",e=>{
- keys[e.key.toLowerCase()]=true;
- if(e.key===" ")e.preventDefault();
-});
-
-addEventListener("keyup",e=>{
- keys[e.key.toLowerCase()]=false;
-});
-
-let dragging=false,lastX=0,lastY=0;
-
-renderer.domElement.addEventListener("pointerdown",e=>{
- dragging=true;
- lastX=e.clientX;
- lastY=e.clientY;
- renderer.domElement.setPointerCapture(e.pointerId);
-});
-
-renderer.domElement.addEventListener("pointerup",()=>{
- dragging=false;
-});
-
-renderer.domElement.addEventListener("pointercancel",()=>{
- dragging=false;
-});
-
-renderer.domElement.addEventListener("pointermove",e=>{
- if(!dragging)return;
-
- yaw-=(e.clientX-lastX)*.005;
- pitch=THREE.MathUtils.clamp(
-  pitch+(e.clientY-lastY)*.003,-.1,.8
- );
-
- lastX=e.clientX;
- lastY=e.clientY;
-});
-
-addEventListener("wheel",e=>{
- camDist=THREE.MathUtils.clamp(
-  camDist+e.deltaY*.01,3,18
- );
-},{passive:true});
-
-/* FIREBASE MULTIPLAYER */
-let db=null;
-let uid=null;
-let playerNodes={};
-let currentPlayerRef=null;
-let updateTimer=null;
-let stopPlayersListener=null;
-
-function cityPath(){
- return city.toLowerCase().replaceAll(" ","-");
-}
-
-async function connectFirebase(){
  try{
-  const app=initializeApp(firebaseConfig);
-  const auth=getAuth(app);
-  const credential=await signInAnonymously(auth);
-
-  uid=credential.user.uid;
-  db=getDatabase(app);
-
-  const playersRef=ref(
-   db,`cities/${cityPath()}/players`
-  );
-
-  currentPlayerRef=ref(
-   db,`cities/${cityPath()}/players/${uid}`
-  );
-
-  await onDisconnect(currentPlayerRef).remove();
-
-  stopPlayersListener=onValue(playersRef,snap=>{
-   const data=snap.val()||{};
-
-   document.querySelector("#playerCount").textContent=
-    "Players nearby: "+Object.keys(data).length;
-
-   for(const [id,p] of Object.entries(data)){
-    if(id===uid)continue;
-
-    if(!playerNodes[id]){
-     const group=new THREE.Group();
-
-     const mesh=new THREE.Mesh(
-      new THREE.CapsuleGeometry(.45,.85,4,8),
-      new THREE.MeshStandardMaterial({
-       color:p.color||0xffbd4a
-      })
-     );
-
-     mesh.position.y=1;
-     group.add(mesh);
-     scene.add(group);
-     playerNodes[id]=group;
-    }
-
-    playerNodes[id].position.set(
-     p.x||0,p.y||0,p.z||0
-    );
-   }
-
-   for(const id of Object.keys(playerNodes)){
-    if(!data[id]){
-     scene.remove(playerNodes[id]);
-     delete playerNodes[id];
-    }
-   }
-  });
-
-  updateTimer=setInterval(()=>{
-   if(!currentPlayerRef)return;
-
-   set(currentPlayerRef,{
-    x:avatar.position.x,
-    y:avatar.position.y,
-    z:avatar.position.z,
-    updatedAt:Date.now(),
-    name:"Player"
-   }).catch(console.warn);
-  },500);
-
-  document.querySelector("#status").textContent=
-   "Connected to GiB City";
-
+  await set(playerRef,data);
  }catch(error){
-  console.error(error);
-  document.querySelector("#status").textContent=
-   "Firebase setup needed";
+  console.error("Position sync failed:",error);
+  statusText.textContent="Connection issue — check Firebase rules";
  }
 }
 
-/* MAIN GAME LOOP */
-const clock=new THREE.Clock();
+/* AUTHENTICATION */
+try{
+ await signInAnonymously(auth);
+}catch(error){
+ console.error(error);
+ statusText.textContent="Sign-in failed. Enable Anonymous Authentication.";
+}
+
+onAuthStateChanged(auth,async user=>{
+ if(!user)return;
+
+ myUid=user.uid;
+ statusText.textContent="Connected • "+currentCity.toUpperCase();
+
+ const myRef=ref(db,`${cityPlayersPath()}/${myUid}`);
+ await onDisconnect(myRef).remove();
+ await publishPosition();
+ listenToCity();
+});
+
+/* CITY SELECTOR */
+citySelect.addEventListener("change",async()=>{
+ const newCity=citySelect.value;
+
+ if(myUid){
+  try{
+   await remove(ref(db,`${cityPlayersPath()}/${myUid}`));
+  }catch(e){}
+ }
+
+ currentCity=newCity;
+ player.position.set(0,0,20);
+
+ if(isDriving)exitCar();
+
+ statusText.textContent="Entering "+currentCity.toUpperCase()+"...";
+ listenToCity();
+ showMessage("Welcome to "+currentCity.toUpperCase()+"!");
+ if(myUid)publishPosition();
+});
+
+/* MAIN LOOP */
+let syncTimer=0;
 
 function animate(){
  requestAnimationFrame(animate);
 
- const delta=Math.min(clock.getDelta(),.05);
+ const delta=Math.min(clock.getDelta(),.04);
 
- const forward=
-  (keys.w||keys.arrowup?1:0)-
-  (keys.s||keys.arrowdown?1:0);
-
- const side=
-  (keys.d||keys.arrowright?1:0)-
-  (keys.a||keys.arrowleft?1:0);
-
- const moving=forward!==0||side!==0;
- const speed=keys.shift?12:6;
-
- if(moving){
-  const length=Math.hypot(forward,side);
-  const f=forward/length;
-  const s=side/length;
-
-  const moveX=
-   (-Math.sin(yaw)*f+Math.cos(yaw)*s)*speed*delta;
-
-  const moveZ=
-   (-Math.cos(yaw)*f-Math.sin(yaw)*s)*speed*delta;
-
-  const nextX=avatar.position.x+moveX;
-  const nextZ=avatar.position.z+moveZ;
-
-  /* COLLISION: TRY BOTH AXES */
-  if(!collides(nextX,nextZ)){
-   avatar.position.x=nextX;
-   avatar.position.z=nextZ;
-  }else{
-   if(!collides(nextX,avatar.position.z))
-    avatar.position.x=nextX;
-
-   if(!collides(avatar.position.x,nextZ))
-    avatar.position.z=nextZ;
-  }
-
-  avatar.rotation.y=Math.atan2(moveX,-moveZ);
+ if(isDriving){
+  driveCar(delta);
+ }else{
+  movePlayer(delta);
  }
 
- /* JUMP */
- if(keys[" "]&&grounded){
-  vy=9;
-  grounded=false;
+ nearbyCar=isDriving?null:findNearbyCar();
+
+ if(nearbyCar){
+  interaction.style.display="block";
+  interaction.textContent="Press E to enter vehicle";
+ }else if(isDriving){
+  interaction.style.display="block";
+  interaction.textContent="Press F to exit vehicle";
+ }else{
+  interaction.style.display="none";
  }
 
- vy-=24*delta;
- avatar.position.y+=vy*delta;
+ updateCamera(delta);
 
- if(avatar.position.y<=0){
-  avatar.position.y=0;
-  vy=0;
-  grounded=true;
+ document.getElementById("speed").textContent=
+  "Speed: "+Math.round(Math.abs(carSpeed)*3.6)+" km/h";
+
+ syncTimer+=delta;
+ if(syncTimer>.2){
+  syncTimer=0;
+  publishPosition();
  }
-
- /* WORLD BOUNDARIES */
- avatar.position.x=THREE.MathUtils.clamp(
-  avatar.position.x,-480,480
- );
- avatar.position.z=THREE.MathUtils.clamp(
-  avatar.position.z,-480,480
- );
-
- /* CAMERA */
- const target=new THREE.Vector3(
-  avatar.position.x+Math.sin(yaw)*camDist*Math.cos(pitch),
-  avatar.position.y+2+camDist*Math.sin(pitch),
-  avatar.position.z+Math.cos(yaw)*camDist*Math.cos(pitch)
- );
-
- camera.position.lerp(target,.12);
- camera.lookAt(
-  avatar.position.x,
-  avatar.position.y+1.2,
-  avatar.position.z
- );
 
  renderer.render(scene,camera);
 }
@@ -654,25 +836,13 @@ function animate(){
 animate();
 
 /* RESIZE */
-addEventListener("resize",()=>{
+window.addEventListener("resize",()=>{
  camera.aspect=innerWidth/innerHeight;
  camera.updateProjectionMatrix();
  renderer.setSize(innerWidth,innerHeight);
 });
 
-/* CITY SELECTION */
-document.querySelector("#enterBtn").onclick=()=>{
- city=document.querySelector("#citySelect").value;
-
- document.querySelector("#cityName").textContent=city;
- document.querySelector("#cityPicker").style.display="none";
-
- connectFirebase();
-};
-
-document.querySelector("#changeCity").onclick=()=>{
- document.querySelector("#cityPicker").style.display="grid";
-};
+statusText.textContent="City loaded • Connecting...";
 </script>
 </body>
 </html>
