@@ -1,10 +1,9 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GiB City - Build 1.4</title>
+<title>GiB City - Build 1.5</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial,sans-serif}
@@ -115,17 +114,14 @@ body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial
 <div id="garagePanel">
  <h2>GiB VEHICLE GARAGE</h2>
  <p>Choose a vehicle. Your selected vehicle will appear outside the garage.</p>
-
  <button class="garageOption" id="spawnCar">
   🚘 Spawn a car
   <small>Four wheels · Standard city vehicle · TEST GARAGE</small>
  </button>
-
  <button class="garageOption" id="spawnBike">
   🏍️ Spawn a motorcycle
   <small>Two wheels · Motorcycle vehicle · TEST GARAGE</small>
  </button>
-
  <button id="closeGarage">CLOSE GARAGE</button>
 </div>
 
@@ -175,7 +171,7 @@ let unsubscribePlayers=null;
 let remoteAvatars={};
 let remoteCars={};
 
-/* WALLET SYSTEM - BUILD 1.4 */
+/* WALLET SYSTEM */
 let walletBalance=0;
 let walletStorageKey=null;
 
@@ -185,10 +181,8 @@ function updateWalletDisplay(){
 
 function loadWallet(uid){
  walletStorageKey="gibCityWallet_"+uid;
-
  try{
   const saved=localStorage.getItem(walletStorageKey);
-
   if(saved===null){
    walletBalance=0;
    localStorage.setItem(walletStorageKey,"0");
@@ -200,13 +194,11 @@ function loadWallet(uid){
   console.error("Wallet storage could not be accessed:",error);
   walletBalance=0;
  }
-
  updateWalletDisplay();
 }
 
 function saveWallet(){
  if(!walletStorageKey)return;
-
  try{
   localStorage.setItem(walletStorageKey,String(walletBalance));
   updateWalletDisplay();
@@ -215,9 +207,6 @@ function saveWallet(){
   showMessage("Wallet could not be saved on this device.");
  }
 }
-
-/* Future reward and purchase systems will use wallet functions.
-   Do not award money or subtract money from this prototype yet. */
 
 let isDriving=false;
 let currentCar=null;
@@ -233,7 +222,6 @@ let garageOpen=false;
 
 const garageX=-36;
 const garageZ=36;
-
 const shopX=36;
 const shopZ=36;
 const interiorX=2000;
@@ -326,8 +314,8 @@ function createBuilding(x,z){
  const d=12+Math.random()*9;
  const h=12+Math.random()*48;
  const buildingMat=mat(buildingColors[Math.floor(Math.random()*buildingColors.length)]);
-
  addBox(x,h/2,z,w,h,d,buildingMat);
+
  solidObjects.push({
   type:"building",
   minX:x-w/2-1,maxX:x+w/2+1,
@@ -579,7 +567,7 @@ function createInterior(){
 }
 createInterior();
 
-/* PLAYER */
+/* PLAYER CHARACTER */
 function createCharacter(color=0x20aaff){
  const group=new THREE.Group();
  addBox(0,1.25,0,.8,1.1,.45,mat(color),group);
@@ -597,6 +585,138 @@ function createCharacter(color=0x20aaff){
 const player=createCharacter();
 player.position.set(0,0,20);
 player.rotation.y=Math.PI;
+
+/* SHARED PEDESTRIANS - BUILD 1.5 */
+const pedestrians=[];
+const pedestrianClothes=[
+ 0x2878c8,0xb83e46,0x39845e,0x7549a8,
+ 0xd18b32,0x303844,0xeeeeee,0x9b6545,
+ 0x35a6a6,0x9c477b
+];
+const pedestrianPants=[0x202b3a,0x343434,0x536071,0x29243b];
+const pedestrianSkin=[0xe2b99b,0x9b6545,0x70452f,0xc88d65];
+
+function seededValue(seed){
+ const value=Math.sin(seed*127.1+311.7)*43758.5453;
+ return value-Math.floor(value);
+}
+
+function createPedestrian(id){
+ const person=new THREE.Group();
+
+ const shirt=mat(pedestrianClothes[id%pedestrianClothes.length]);
+ const trousers=mat(pedestrianPants[id%pedestrianPants.length]);
+ const skin=mat(pedestrianSkin[id%pedestrianSkin.length]);
+ const shoe=mat(0x17191e);
+
+ const body=new THREE.Mesh(new THREE.BoxGeometry(.48,.72,.28),shirt);
+ body.position.y=1.15;
+ person.add(body);
+
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.19,12,10),skin);
+ head.position.y=1.72;
+ person.add(head);
+
+ const leftArm=new THREE.Mesh(new THREE.BoxGeometry(.14,.58,.16),shirt);
+ leftArm.position.set(-.31,1.15,0);
+ person.add(leftArm);
+
+ const rightArm=new THREE.Mesh(new THREE.BoxGeometry(.14,.58,.16),shirt);
+ rightArm.position.set(.31,1.15,0);
+ person.add(rightArm);
+
+ const leftLeg=new THREE.Mesh(new THREE.BoxGeometry(.18,.62,.2),trousers);
+ leftLeg.position.set(-.12,.48,0);
+ person.add(leftLeg);
+
+ const rightLeg=new THREE.Mesh(new THREE.BoxGeometry(.18,.62,.2),trousers);
+ rightLeg.position.set(.12,.48,0);
+ person.add(rightLeg);
+
+ const leftShoe=new THREE.Mesh(new THREE.BoxGeometry(.2,.12,.34),shoe);
+ leftShoe.position.set(-.12,.13,-.04);
+ person.add(leftShoe);
+
+ const rightShoe=new THREE.Mesh(new THREE.BoxGeometry(.2,.12,.34),shoe);
+ rightShoe.position.set(.12,.13,-.04);
+ person.add(rightShoe);
+
+ person.userData={
+  leftArm,rightArm,leftLeg,rightLeg
+ };
+
+ scene.add(person);
+ return person;
+}
+
+function createSharedPedestrians(){
+ const peoplePerSide=12;
+ let id=0;
+
+ for(let side=0;side<4;side++){
+  for(let i=0;i<peoplePerSide;i++){
+   const person=createPedestrian(id);
+
+   pedestrians.push({
+    person,
+    id,
+    side,
+    offset:i*(940/peoplePerSide)+seededValue(id+100)*15,
+    speed:1.15+seededValue(id+200)*1.1,
+    phase:seededValue(id+300)*Math.PI*2
+   });
+
+   id++;
+  }
+ }
+}
+
+function updateSharedPedestrians(){
+ const time=Date.now()/1000;
+ const start=-470;
+ const end=470;
+ const length=end-start;
+
+ for(const npc of pedestrians){
+  const distance=(time*npc.speed+npc.offset)%(length*2);
+
+  let coordinate;
+  let direction;
+
+  if(distance<length){
+   coordinate=start+distance;
+   direction=1;
+  }else{
+   coordinate=end-(distance-length);
+   direction=-1;
+  }
+
+  const person=npc.person;
+
+  /* Keep pedestrians on the sidewalks */
+  if(npc.side===0){
+   person.position.set(coordinate,0,-13.2);
+   person.rotation.y=direction>0?Math.PI/2:-Math.PI/2;
+  }else if(npc.side===1){
+   person.position.set(coordinate,0,13.2);
+   person.rotation.y=direction>0?Math.PI/2:-Math.PI/2;
+  }else if(npc.side===2){
+   person.position.set(-13.2,0,coordinate);
+   person.rotation.y=direction>0?Math.PI:0;
+  }else{
+   person.position.set(13.2,0,coordinate);
+   person.rotation.y=direction>0?Math.PI:0;
+  }
+
+  const walk=Math.sin(time*6+npc.phase)*.45;
+  person.userData.leftLeg.rotation.x=walk;
+  person.userData.rightLeg.rotation.x=-walk;
+  person.userData.leftArm.rotation.x=-walk*.7;
+  person.userData.rightArm.rotation.x=walk*.7;
+ }
+}
+
+createSharedPedestrians();
 
 /* VEHICLE DIMENSIONS */
 function setVehicleDimensions(vehicle,width,length){
@@ -646,20 +766,16 @@ function createMotorcycle(color=0x20aaff){
  const rubber=mat(0x101216,.9);
  const seat=mat(0x242329);
  const chrome=mat(0xb8c5ce,.25,.8);
-
  const wheels=[];
+
  for(const z of [-1.05,1.05]){
-  const wheel=new THREE.Mesh(
-   new THREE.TorusGeometry(.43,.12,10,20),rubber
-  );
+  const wheel=new THREE.Mesh(new THREE.TorusGeometry(.43,.12,10,20),rubber);
   wheel.rotation.y=Math.PI/2;
   wheel.position.set(0,.48,z);
   bike.add(wheel);
   wheels.push(wheel);
 
-  const hub=new THREE.Mesh(
-   new THREE.CylinderGeometry(.12,.12,.22,12),chrome
-  );
+  const hub=new THREE.Mesh(new THREE.CylinderGeometry(.12,.12,.22,12),chrome);
   hub.rotation.z=Math.PI/2;
   hub.position.set(0,.48,z);
   bike.add(hub);
@@ -675,9 +791,7 @@ function createMotorcycle(color=0x20aaff){
  bike.add(tank);
 
  for(const x of [-.16,.16]){
-  const fork=new THREE.Mesh(
-   new THREE.CylinderGeometry(.045,.055,.9,8),chrome
-  );
+  const fork=new THREE.Mesh(new THREE.CylinderGeometry(.045,.055,.9,8),chrome);
   fork.position.set(x,.95,-.85);
   fork.rotation.x=-.15;
   bike.add(fork);
@@ -688,9 +802,7 @@ function createMotorcycle(color=0x20aaff){
 
  const headlight=new THREE.Mesh(
   new THREE.SphereGeometry(.17,12,10),
-  new THREE.MeshStandardMaterial({
-   color:0xfff1bb,emissive:0xffd36a,emissiveIntensity:.8
-  })
+  new THREE.MeshStandardMaterial({color:0xfff1bb,emissive:0xffd36a,emissiveIntensity:.8})
  );
  headlight.scale.set(1,.8,.5);
  headlight.position.set(0,1.35,-1.05);
@@ -698,9 +810,7 @@ function createMotorcycle(color=0x20aaff){
 
  addBox(0,1.05,1.08,.25,.12,.08,mat(0xff2222),bike);
 
- const exhaust=new THREE.Mesh(
-  new THREE.CylinderGeometry(.09,.12,.9,10),chrome
- );
+ const exhaust=new THREE.Mesh(new THREE.CylinderGeometry(.09,.12,.9,10),chrome);
  exhaust.rotation.x=Math.PI/2;
  exhaust.position.set(.28,.72,.35);
  bike.add(exhaust);
@@ -715,6 +825,7 @@ function createMotorcycle(color=0x20aaff){
 }
 
 /* PARKED CARS */
+const cars=[];
 const carColors=[0xd52e36,0x1677c8,0xe5e5e5,0x20252d,0xe5b52e,0x23845c,0x8b5ac2];
 for(let i=0;i<12;i++){
  const car=createCar(carColors[i%carColors.length]);
@@ -731,6 +842,7 @@ for(let i=0;i<8;i++){
 }
 
 /* PARKED MOTORCYCLES */
+const motorcycles=[];
 const bikeColors=[0x20aaff,0xe52f3c,0x222831,0xf2c230,0x38a66a,0xb05bd5];
 for(let i=0;i<14;i++){
  const bike=createMotorcycle(bikeColors[i%bikeColors.length]);
@@ -745,15 +857,9 @@ for(let i=0;i<14;i++){
 }
 
 /* VEHICLE COLLECTION */
-function allLocalVehicles(){
- return [...cars,...motorcycles];
-}
-function allRemoteVehicles(){
- return Object.values(remoteCars).filter(v=>v&&v.visible);
-}
-function allVehicles(){
- return [...allLocalVehicles(),...allRemoteVehicles()];
-}
+function allLocalVehicles(){return [...cars,...motorcycles]}
+function allRemoteVehicles(){return Object.values(remoteCars).filter(v=>v&&v.visible)}
+function allVehicles(){return [...allLocalVehicles(),...allRemoteVehicles()]}
 
 /* WORLD COLLISION */
 function collides(x,z,radius=.85){
@@ -774,36 +880,20 @@ function collides(x,z,radius=.85){
 /* OBB VEHICLE COLLISION */
 function vehicleOverlaps(x,z,rotation,vehicle,extra=.04){
  if(!vehicle||!vehicle.visible)return false;
-
  const halfWidth=vehicle.userData.halfWidth||1.1;
  const halfLength=vehicle.userData.halfLength||2.1;
-
  const dx=x-vehicle.position.x;
  const dz=z-vehicle.position.z;
-
- const aX=Math.cos(rotation);
- const aZ=-Math.sin(rotation);
- const aLX=Math.sin(rotation);
- const aLZ=Math.cos(rotation);
-
- const bX=Math.cos(vehicle.rotation.y);
- const bZ=-Math.sin(vehicle.rotation.y);
- const bLX=Math.sin(vehicle.rotation.y);
- const bLZ=Math.cos(vehicle.rotation.y);
-
+ const aX=Math.cos(rotation),aZ=-Math.sin(rotation);
+ const aLX=Math.sin(rotation),aLZ=Math.cos(rotation);
+ const bX=Math.cos(vehicle.rotation.y),bZ=-Math.sin(vehicle.rotation.y);
+ const bLX=Math.sin(vehicle.rotation.y),bLZ=Math.cos(vehicle.rotation.y);
  const axes=[[aX,aZ],[aLX,aLZ],[bX,bZ],[bLX,bLZ]];
 
  for(const [ax,az] of axes){
   const distance=Math.abs(dx*ax+dz*az);
-
-  const radiusA=
-   1.1*Math.abs(aX*ax+aZ*az)+
-   2.1*Math.abs(aLX*ax+aLZ*az);
-
-  const radiusB=
-   halfWidth*Math.abs(bX*ax+bZ*az)+
-   halfLength*Math.abs(bLX*ax+bLZ*az);
-
+  const radiusA=1.1*Math.abs(aX*ax+aZ*az)+2.1*Math.abs(aLX*ax+aLZ*az);
+  const radiusB=halfWidth*Math.abs(bX*ax+bZ*az)+halfLength*Math.abs(bLX*ax+bLZ*az);
   if(distance>=radiusA+radiusB+extra)return false;
  }
  return true;
@@ -812,10 +902,8 @@ function vehicleOverlaps(x,z,rotation,vehicle,extra=.04){
 /* PLAYER COLLISION */
 function playerBlocked(x,z,radius=.55,ignoreVehicle=null){
  if(collides(x,z,radius))return true;
-
  for(const vehicle of allVehicles()){
   if(!vehicle||!vehicle.visible||vehicle===ignoreVehicle)continue;
-
   const dx=x-vehicle.position.x;
   const dz=z-vehicle.position.z;
   const angle=vehicle.rotation.y;
@@ -844,7 +932,6 @@ function registerImpact(power=1){
 function parkedVehicleBlocked(vehicle,x,z){
  const radius=vehicleRadius(vehicle);
  if(collides(x,z,radius))return true;
-
  for(const other of allVehicles()){
   if(other===vehicle||!other.visible)continue;
   if(vehicleOverlaps(x,z,vehicle.rotation.y,other))return true;
@@ -855,7 +942,6 @@ function parkedVehicleBlocked(vehicle,x,z){
 /* PUSH PARKED VEHICLE */
 function pushParkedVehicle(parked,moving,movingX,movingZ,dirX,dirZ){
  if(parked.userData.occupied)return false;
-
  let length=Math.hypot(dirX,dirZ);
  if(length<.001){
   dirX=Math.sin(moving.rotation.y);
@@ -869,7 +955,6 @@ function pushParkedVehicle(parked,moving,movingX,movingZ,dirX,dirZ){
  for(let distance=.12;distance<=5;distance+=.12){
   const px=parked.position.x+nx*(distance+extraPush);
   const pz=parked.position.z+nz*(distance+extraPush);
-
   if(parkedVehicleBlocked(parked,px,pz))continue;
   if(vehicleOverlaps(movingX,movingZ,moving.rotation.y,{
    visible:true,
@@ -877,7 +962,6 @@ function pushParkedVehicle(parked,moving,movingX,movingZ,dirX,dirZ){
    rotation:parked.rotation,
    userData:parked.userData
   }))continue;
-
   parked.position.x=px;
   parked.position.z=pz;
   parked.rotation.y+=Math.sign(dirX*dirZ)*.025;
@@ -908,16 +992,13 @@ function tryMoveVehicle(moving,newX,newZ){
    if(other===moving)continue;
    if(!vehicleOverlaps(testX,testZ,moving.rotation.y,other))continue;
 
-   /* MOTORCYCLES NEVER PUSH OTHER VEHICLES */
    if(moving.userData.vehicleType==="motorcycle"){
     registerImpact(1);
     return false;
    }
 
-   /* CARS KEEP THEIR EXISTING PUSHING BEHAVIOUR */
    const pushX=other.position.x-testX;
    const pushZ=other.position.z-testZ;
-
    if(!pushParkedVehicle(other,moving,testX,testZ,pushX,pushZ)){
     registerImpact(1);
     return false;
@@ -940,18 +1021,15 @@ function tryMoveVehicle(moving,newX,newZ){
 function openGarage(){
  if(garageOpen||isDriving||isInsideBuilding)return;
  if(!nearbyGarage)return;
-
  garageOpen=true;
  garagePanel.style.display="block";
  interaction.style.display="none";
  showMessage("Welcome to GiB Garage!");
 }
-
 function closeGarage(){
  garageOpen=false;
  garagePanel.style.display="none";
 }
-
 function findGarageSpawn(){
  const spots=[
   {x:garageX-5,z:garageZ-12},
@@ -961,34 +1039,21 @@ function findGarageSpawn(){
   {x:garageX,z:garageZ-17},
   {x:garageX+5,z:garageZ-17}
  ];
-
  for(const spot of spots){
   let blocked=collides(spot.x,spot.z,2.5);
   if(blocked)continue;
-
   for(const vehicle of allVehicles()){
-   if(vehicleOverlaps(spot.x,spot.z,0,vehicle)){
-    blocked=true;
-    break;
-   }
+   if(vehicleOverlaps(spot.x,spot.z,0,vehicle)){blocked=true;break}
   }
-
   if(!blocked)return spot;
  }
  return null;
 }
-
 function spawnGarageVehicle(type){
  if(!garageOpen)return;
-
  const spot=findGarageSpawn();
- if(!spot){
-  showMessage("The garage exit is busy. Try again.");
-  return;
- }
-
+ if(!spot){showMessage("The garage exit is busy. Try again.");return}
  let vehicle;
-
  if(type==="car"){
   vehicle=createCar(carColors[cars.length%carColors.length]);
   cars.push(vehicle);
@@ -996,47 +1061,31 @@ function spawnGarageVehicle(type){
   vehicle=createMotorcycle(bikeColors[motorcycles.length%bikeColors.length]);
   motorcycles.push(vehicle);
  }
-
  vehicle.position.set(spot.x,0,spot.z);
  vehicle.rotation.y=0;
-
  closeGarage();
  showMessage(type==="car"?"Test car spawned!":"Test motorcycle spawned!");
 }
-
-document.getElementById("spawnCar").addEventListener("click",()=>{
- spawnGarageVehicle("car");
-});
-document.getElementById("spawnBike").addEventListener("click",()=>{
- spawnGarageVehicle("motorcycle");
-});
+document.getElementById("spawnCar").addEventListener("click",()=>spawnGarageVehicle("car"));
+document.getElementById("spawnBike").addEventListener("click",()=>spawnGarageVehicle("motorcycle"));
 document.getElementById("closeGarage").addEventListener("click",closeGarage);
 
 /* INPUT */
 window.addEventListener("keydown",e=>{
  const key=e.key.toLowerCase();
  keys[key]=true;
-
- if([" ","arrowup","arrowdown","arrowleft","arrowright"].includes(key)){
-  e.preventDefault();
- }
-
+ if([" ","arrowup","arrowdown","arrowleft","arrowright"].includes(key))e.preventDefault();
  if(garageOpen){
   if(key==="escape")closeGarage();
   return;
  }
-
- if(key==="g"&&nearbyGarage&&!isDriving&&!isInsideBuilding){
-  openGarage();
- }
-
+ if(key==="g"&&nearbyGarage&&!isDriving&&!isInsideBuilding)openGarage();
  if(key==="e"){
   if(!isInsideBuilding){
    if(nearbyBuilding&&!isDriving)enterBuilding();
    else enterCar();
   }
  }
-
  if(key==="f"){
   if(isInsideBuilding)exitBuilding();
   else exitCar();
@@ -1046,9 +1095,7 @@ window.addEventListener("keyup",e=>{keys[e.key.toLowerCase()]=false});
 
 /* MOUSE CAMERA */
 renderer.domElement.addEventListener("mousedown",e=>{
- mouseDown=true;
- lastMouseX=e.clientX;
- lastMouseY=e.clientY;
+ mouseDown=true;lastMouseX=e.clientX;lastMouseY=e.clientY;
 });
 window.addEventListener("mouseup",()=>{mouseDown=false});
 window.addEventListener("mousemove",e=>{
@@ -1058,8 +1105,7 @@ window.addEventListener("mousemove",e=>{
  cameraYaw-=dx*.005;
  cameraPitch=Math.max(.05,Math.min(1.05,cameraPitch+dy*.003));
  if(!isDriving&&!isInsideBuilding)player.rotation.y=cameraYaw+Math.PI;
- lastMouseX=e.clientX;
- lastMouseY=e.clientY;
+ lastMouseX=e.clientX;lastMouseY=e.clientY;
 });
 renderer.domElement.addEventListener("wheel",e=>{
  cameraDistance=isInsideBuilding?
@@ -1070,20 +1116,12 @@ renderer.domElement.addEventListener("wheel",e=>{
 /* NEARBY SHOP */
 function findNearbyBuilding(){
  if(isInsideBuilding||isDriving)return false;
- const distance=Math.hypot(
-  player.position.x-shopX,
-  player.position.z-(shopZ-8.5)
- );
+ const distance=Math.hypot(player.position.x-shopX,player.position.z-(shopZ-8.5));
  return distance<5.5;
 }
-
-/* NEARBY GARAGE */
 function findNearbyGarage(){
  if(isInsideBuilding||isDriving)return false;
- const distance=Math.hypot(
-  player.position.x-garageX,
-  player.position.z-(garageZ-11)
- );
+ const distance=Math.hypot(player.position.x-garageX,player.position.z-(garageZ-11));
  return distance<8;
 }
 
@@ -1093,11 +1131,8 @@ function enterBuilding(){
  isInsideBuilding=true;
  player.position.set(interiorX,0,interiorZ+2);
  player.rotation.y=Math.PI;
- cameraYaw=0;
- cameraPitch=.28;
- cameraDistance=3.2;
- nearbyCar=null;
- nearbyBuilding=false;
+ cameraYaw=0;cameraPitch=.28;cameraDistance=3.2;
+ nearbyCar=null;nearbyBuilding=false;
  showMessage("Welcome to GiB Market!");
  updateMode();
 }
@@ -1107,8 +1142,7 @@ function exitBuilding(){
  const returnX=outsidePosition?outsidePosition.x:shopX;
  player.position.set(returnX,0,shopZ-10);
  outsidePosition=null;
- cameraYaw=0;
- cameraDistance=10;
+ cameraYaw=0;cameraDistance=10;
  showMessage("You left GiB Market.");
  updateMode();
 }
@@ -1118,16 +1152,12 @@ function findNearbyCar(){
  if(isInsideBuilding)return null;
  let best=null;
  let bestDistance=5.5;
-
  for(const vehicle of allLocalVehicles()){
   if(vehicle.userData.occupied)continue;
   const dx=player.position.x-vehicle.position.x;
   const dz=player.position.z-vehicle.position.z;
   const distance=Math.hypot(dx,dz);
-  if(distance<bestDistance){
-   bestDistance=distance;
-   best=vehicle;
-  }
+  if(distance<bestDistance){bestDistance=distance;best=vehicle}
  }
  return best;
 }
@@ -1135,60 +1165,42 @@ function findNearbyCar(){
 /* ENTER VEHICLE */
 function enterCar(){
  if(isDriving||isInsideBuilding||!nearbyCar)return;
-
  currentCar=nearbyCar;
  currentCar.userData.occupied=true;
  currentCar.userData.speed=0;
  isDriving=true;
  player.visible=false;
  carSpeed=0;
- cameraYaw=0;
- cameraPitch=.28;
+ cameraYaw=0;cameraPitch=.28;
  cameraDistance=currentCar.userData.vehicleType==="motorcycle"?7:10;
-
- showMessage(
-  currentCar.userData.vehicleType==="motorcycle"?
-  "You got on the motorcycle!":"You entered the car!"
- );
+ showMessage(currentCar.userData.vehicleType==="motorcycle"?
+  "You got on the motorcycle!":"You entered the car!");
  updateMode();
 }
 
 /* EXIT VEHICLE */
 function exitCar(){
  if(!isDriving||!currentCar)return;
-
- const side=new THREE.Vector3(
-  currentCar.userData.vehicleType==="motorcycle"?1.5:2,
-  0,0
- );
+ const side=new THREE.Vector3(currentCar.userData.vehicleType==="motorcycle"?1.5:2,0,0);
  side.applyAxisAngle(new THREE.Vector3(0,1,0),currentCar.rotation.y);
-
  const exitX=currentCar.position.x+side.x;
  const exitZ=currentCar.position.z+side.z;
-
  if(playerBlocked(exitX,exitZ,.55,currentCar)){
-  showMessage("There is no room to get off here.");
-  return;
+  showMessage("There is no room to get off here.");return;
  }
-
  player.position.set(exitX,0,exitZ);
  player.visible=true;
  currentCar.userData.occupied=false;
  currentCar.userData.speed=0;
- currentCar=null;
- carSpeed=0;
- isDriving=false;
- cameraYaw=0;
- cameraPitch=.28;
- cameraDistance=10;
+ currentCar=null;carSpeed=0;isDriving=false;
+ cameraYaw=0;cameraPitch=.28;cameraDistance=10;
  showMessage("You left the vehicle.");
  updateMode();
 }
 function updateMode(){
  let mode="MODE: WALKING";
  if(isDriving&&currentCar){
-  mode=currentCar.userData.vehicleType==="motorcycle"?
-   "MODE: MOTORCYCLE":"MODE: DRIVING";
+  mode=currentCar.userData.vehicleType==="motorcycle"?"MODE: MOTORCYCLE":"MODE: DRIVING";
  }
  if(isInsideBuilding)mode="MODE: INSIDE SHOP";
  document.getElementById("mode").textContent=mode;
@@ -1205,13 +1217,11 @@ function showMessage(text){
 /* PLAYER MOVEMENT */
 function movePlayer(delta){
  if(garageOpen)return;
-
  const turning=(keys.a||keys.arrowleft?1:0)-(keys.d||keys.arrowright?1:0);
  if(turning!==0){
   cameraYaw+=turning*2.4*delta;
   player.rotation.y=cameraYaw+Math.PI;
  }
-
  const forward=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0);
  const speed=keys.shift?13:7;
  const dx=-Math.sin(cameraYaw)*forward*speed*delta;
@@ -1222,99 +1232,65 @@ function movePlayer(delta){
   const nx=player.position.x+dx;
   const nz=player.position.z+dz;
   let hitObstacle=false;
-
   if(!playerBlocked(nx,player.position.z,movementRadius))player.position.x=nx;
   else hitObstacle=true;
-
   if(!playerBlocked(player.position.x,nz,movementRadius))player.position.z=nz;
   else hitObstacle=true;
-
   if(hitObstacle)registerImpact(.5);
  }
 
- if(keys[" "]&&!isJumping){
-  playerYVelocity=7;
-  isJumping=true;
- }
+ if(keys[" "]&&!isJumping){playerYVelocity=7;isJumping=true}
  if(isJumping){
   playerYVelocity-=18*delta;
   player.position.y+=playerYVelocity*delta;
   if(player.position.y<=0){
-   player.position.y=0;
-   playerYVelocity=0;
-   isJumping=false;
+   player.position.y=0;playerYVelocity=0;isJumping=false;
   }
  }
-
  const legs=player.userData.legs;
  if(forward!==0){
   const swing=Math.sin(performance.now()*.012)*.45*Math.sign(forward);
-  legs[0].rotation.x=swing;
-  legs[1].rotation.x=-swing;
+  legs[0].rotation.x=swing;legs[1].rotation.x=-swing;
  }else{
-  legs[0].rotation.x=0;
-  legs[1].rotation.x=0;
+  legs[0].rotation.x=0;legs[1].rotation.x=0;
  }
 }
 
 /* DRIVING CARS AND MOTORCYCLES */
 function driveCar(delta){
  if(!currentCar)return;
-
  const isBike=currentCar.userData.vehicleType==="motorcycle";
  let acceleration=0;
-
  if(keys.w||keys.arrowup)acceleration=keys.shift?(isBike?25:30):(isBike?16:19);
  if(keys.s||keys.arrowdown)acceleration=-(isBike?10:13);
-
  carSpeed+=acceleration*delta;
-
  if(keys[" "])carSpeed*=Math.pow(.05,delta);
-
  const maxForward=isBike?25:32;
  const maxReverse=isBike?7:9;
  carSpeed=Math.max(-maxReverse,Math.min(maxForward,carSpeed));
-
  const steering=(keys.a||keys.arrowleft?1:0)+(keys.d||keys.arrowright?-1:0);
 
  if(Math.abs(carSpeed)>.4){
   const previousRotation=currentCar.rotation.y;
   const steeringPower=isBike?2.3:1.8;
   currentCar.rotation.y+=steering*delta*steeringPower*Math.sign(carSpeed);
-
-  if(collides(
-   currentCar.position.x,
-   currentCar.position.z,
-   vehicleRadius(currentCar)
-  )){
+  if(collides(currentCar.position.x,currentCar.position.z,vehicleRadius(currentCar))){
    currentCar.rotation.y=previousRotation;
   }else{
    for(const other of allVehicles()){
-    if(other!==currentCar&&vehicleOverlaps(
-     currentCar.position.x,currentCar.position.z,
-     currentCar.rotation.y,other
-    )){
-     currentCar.rotation.y=previousRotation;
-     break;
+    if(other!==currentCar&&vehicleOverlaps(currentCar.position.x,currentCar.position.z,currentCar.rotation.y,other)){
+     currentCar.rotation.y=previousRotation;break;
     }
    }
   }
  }
 
- const forward=new THREE.Vector3(
-  -Math.sin(currentCar.rotation.y),0,-Math.cos(currentCar.rotation.y)
- );
-
+ const forward=new THREE.Vector3(-Math.sin(currentCar.rotation.y),0,-Math.cos(currentCar.rotation.y));
  const nx=currentCar.position.x+forward.x*carSpeed*delta;
  const nz=currentCar.position.z+forward.z*carSpeed*delta;
-
  if(!tryMoveVehicle(currentCar,nx,nz))carSpeed=0;
-
  currentCar.userData.speed=carSpeed;
-
- for(const wheel of currentCar.userData.wheels){
-  wheel.rotation.x-=carSpeed*delta*1.5;
- }
+ for(const wheel of currentCar.userData.wheels)wheel.rotation.x-=carSpeed*delta*1.5;
 }
 
 /* CAMERA */
@@ -1324,11 +1300,8 @@ const cameraOffset=new THREE.Vector3();
 
 function updateCamera(delta){
  const target=isDriving&&currentCar?currentCar.position:player.position;
-
  if(isDriving&&currentCar){
-  cameraForward.set(
-   -Math.sin(currentCar.rotation.y),0,-Math.cos(currentCar.rotation.y)
-  );
+  cameraForward.set(-Math.sin(currentCar.rotation.y),0,-Math.cos(currentCar.rotation.y));
   cameraTarget.set(
    target.x+cameraForward.x*2,
    target.y+(currentCar.userData.vehicleType==="motorcycle"?1.1:1.3),
@@ -1347,10 +1320,8 @@ function updateCamera(delta){
   cameraTarget.set(target.x,target.y+1.4,target.z);
   cameraOffset.set(Math.sin(cameraYaw)*cameraDistance,4+cameraPitch*7,Math.cos(cameraYaw)*cameraDistance);
  }
-
  const desired=cameraTarget.clone().add(cameraOffset);
  camera.position.lerp(desired,Math.min(1,delta*6));
-
  if(impactShake>0){
   camera.position.x+=(Math.random()-.5)*impactShake;
   camera.position.y+=(Math.random()-.5)*impactShake;
@@ -1361,7 +1332,7 @@ function updateCamera(delta){
 }
 
 /* MULTIPLAYER */
-function cityPlayersPath(){return `cities/${currentCity}/players`;}
+function cityPlayersPath(){return `cities/${currentCity}/players`}
 
 function makeRemoteCharacter(uid){
  const colors=[0xff9e35,0x39d6a1,0xc47bff,0xff668b,0xe5e5e5];
@@ -1380,45 +1351,34 @@ function makeRemoteCar(uid,type="car"){
 function clearRemoteObjects(){
  for(const avatar of Object.values(remoteAvatars))scene.remove(avatar);
  for(const vehicle of Object.values(remoteCars))scene.remove(vehicle);
- remoteAvatars={};
- remoteCars={};
+ remoteAvatars={};remoteCars={};
 }
 
 function listenToCity(){
- if(unsubscribePlayers){
-  unsubscribePlayers();
-  unsubscribePlayers=null;
- }
+ if(unsubscribePlayers){unsubscribePlayers();unsubscribePlayers=null}
  clearRemoteObjects();
  if(!myUid)return;
-
  const playersRef=ref(db,cityPlayersPath());
  unsubscribePlayers=onValue(playersRef,snapshot=>{
   const data=snapshot.val()||{};
   let count=1;
-
   for(const [uid,p] of Object.entries(data)){
    if(uid===myUid)continue;
    count++;
-
    if(!remoteAvatars[uid])remoteAvatars[uid]=makeRemoteCharacter(uid);
    const avatar=remoteAvatars[uid];
-
    if(p.interior){
     avatar.visible=false;
     if(remoteCars[uid])remoteCars[uid].visible=false;
     continue;
    }
-
    if(p.vehicle&&p.vehicle.active){
     avatar.visible=false;
     const type=p.vehicle.type==="motorcycle"?"motorcycle":"car";
-
     if(!remoteCars[uid]||remoteCars[uid].userData.vehicleType!==type){
      if(remoteCars[uid])scene.remove(remoteCars[uid]);
      remoteCars[uid]=makeRemoteCar(uid,type);
     }
-
     const remoteVehicle=remoteCars[uid];
     remoteVehicle.visible=true;
     remoteVehicle.position.set(p.vehicle.x||0,0,p.vehicle.z||0);
@@ -1430,18 +1390,11 @@ function listenToCity(){
     if(remoteCars[uid])remoteCars[uid].visible=false;
    }
   }
-
   for(const uid of Object.keys(remoteAvatars)){
-   if(!data[uid]){
-    scene.remove(remoteAvatars[uid]);
-    delete remoteAvatars[uid];
-   }
+   if(!data[uid]){scene.remove(remoteAvatars[uid]);delete remoteAvatars[uid]}
   }
   for(const uid of Object.keys(remoteCars)){
-   if(!data[uid]){
-    scene.remove(remoteCars[uid]);
-    delete remoteCars[uid];
-   }
+   if(!data[uid]){scene.remove(remoteCars[uid]);delete remoteCars[uid]}
   }
   document.getElementById("players").textContent="Players online: "+count;
  });
@@ -1450,7 +1403,6 @@ function listenToCity(){
 /* FIREBASE POSITION SYNC */
 async function publishPosition(){
  if(!myUid)return;
-
  const playerRef=ref(db,`${cityPlayersPath()}/${myUid}`);
  const data={
   x:isDriving&&currentCar?currentCar.position.x:player.position.x,
@@ -1468,33 +1420,25 @@ async function publishPosition(){
    rotation:currentCar.rotation.y
   }:{active:false}
  };
-
- try{
-  await set(playerRef,data);
- }catch(error){
+ try{await set(playerRef,data)}
+ catch(error){
   console.error("Position sync failed:",error);
   statusText.textContent="Connection issue - check Firebase rules";
  }
 }
 
 /* AUTHENTICATION */
-try{
- await signInAnonymously(auth);
-}catch(error){
+try{await signInAnonymously(auth)}
+catch(error){
  console.error(error);
  statusText.textContent="Sign-in failed. Enable Anonymous Authentication.";
 }
 
 onAuthStateChanged(auth,async user=>{
  if(!user)return;
-
  myUid=user.uid;
-
- /* Load this player's separate local wallet */
  loadWallet(myUid);
-
  statusText.textContent="Connected - "+currentCity.toUpperCase();
-
  const myRef=ref(db,`${cityPlayersPath()}/${myUid}`);
  try{
   await onDisconnect(myRef).remove();
@@ -1509,25 +1453,16 @@ onAuthStateChanged(auth,async user=>{
 /* CITY SELECTOR */
 citySelect.addEventListener("change",async()=>{
  const newCity=citySelect.value;
-
  if(myUid){
-  try{await remove(ref(db,`${cityPlayersPath()}/${myUid}`));}
-  catch(error){console.error(error);}
+  try{await remove(ref(db,`${cityPlayersPath()}/${myUid}`))}
+  catch(error){console.error(error)}
  }
-
  if(isDriving){
   currentCar.userData.occupied=false;
-  currentCar=null;
-  isDriving=false;
-  carSpeed=0;
-  player.visible=true;
+  currentCar=null;isDriving=false;carSpeed=0;player.visible=true;
  }
- if(isInsideBuilding){
-  isInsideBuilding=false;
-  outsidePosition=null;
- }
+ if(isInsideBuilding){isInsideBuilding=false;outsidePosition=null}
  if(garageOpen)closeGarage();
-
  updateMode();
  currentCity=newCity;
  player.position.set(0,0,20);
@@ -1541,6 +1476,9 @@ citySelect.addEventListener("change",async()=>{
 function animate(){
  requestAnimationFrame(animate);
  const delta=Math.min(clock.getDelta(),.04);
+
+ /* UPDATE THE SHARED PEDESTRIANS */
+ updateSharedPedestrians();
 
  impactMessageCooldown=Math.max(0,impactMessageCooldown-delta);
 
@@ -1574,7 +1512,6 @@ function animate(){
  }
 
  updateCamera(delta);
-
  document.getElementById("speed").textContent=
   "Speed: "+Math.round(Math.abs(carSpeed)*3.6)+" km/h";
 
@@ -1583,7 +1520,6 @@ function animate(){
   syncTimer=0;
   publishPosition();
  }
-
  renderer.render(scene,camera);
 }
 animate();
