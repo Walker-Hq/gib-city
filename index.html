@@ -4,7 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GiB City - Build 1.1</title>
+<title>GiB City - Build 1.2</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial,sans-serif}
@@ -14,7 +14,7 @@ body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial
 #brand{font-size:20px;font-weight:900;letter-spacing:2px;color:#42caff}
 #status{font-size:12px;color:#9fc5df;margin-top:5px}
 #citySelect{pointer-events:auto;background:#10253a;color:white;border:1px solid #28749c;border-radius:7px;padding:8px}
-#controls{position:fixed;bottom:15px;left:15px;font-size:12px;line-height:1.8}
+#controls{position:fixed;bottom:15px;left:15px;font-size:12px;line-height:1.8;max-height:65vh;overflow:auto}
 #interaction{position:fixed;bottom:22%;left:50%;transform:translateX(-50%);background:#071827ee;border:1px solid #42caff;border-radius:10px;padding:12px 18px;display:none;text-align:center;font-weight:bold}
 #message{position:fixed;top:85px;left:50%;transform:translateX(-50%);background:#09243b;border:1px solid #2383b4;padding:10px 16px;border-radius:8px;display:none}
 #rightInfo{position:fixed;right:15px;bottom:15px;text-align:right;font-size:12px;line-height:1.8}
@@ -44,17 +44,23 @@ body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial
  Mouse wheel — Zoom<br>
  Space — Jump<br>
  Shift — Run<br>
- E — Enter shop or nearby car<br>
+ E — Enter shop or nearby vehicle<br>
  <hr style="border-color:#23445c">
- <b>DRIVING</b><br>
+ <b>DRIVING CARS</b><br>
  W / Up — Accelerate<br>
  S / Down — Reverse<br>
  A / D — Steer<br>
  Shift — Extra acceleration<br>
  Space — Brake<br>
- Mouse drag — Orbit camera<br>
- Mouse wheel — Zoom<br>
  F — Exit vehicle<br>
+ <hr style="border-color:#23445c">
+ <b>MOTORCYCLES</b><br>
+ W / Up — Accelerate<br>
+ S / Down — Reverse<br>
+ A / D — Steer<br>
+ Shift — Extra acceleration<br>
+ Space — Brake<br>
+ F — Get off motorcycle<br>
  <hr style="border-color:#23445c">
  <b>INSIDE SHOP</b><br>
  F — Leave shop
@@ -111,7 +117,6 @@ let currentCar=null;
 let nearbyCar=null;
 let carSpeed=0;
 
-/* SHOP STATE */
 let isInsideBuilding=false;
 let nearbyBuilding=false;
 let outsidePosition=null;
@@ -132,8 +137,6 @@ let playerYVelocity=0;
 let isJumping=false;
 let syncTimer=0;
 let messageTimer=null;
-
-/* IMPACT FEEDBACK */
 let impactShake=0;
 let impactMessageCooldown=0;
 
@@ -141,27 +144,23 @@ const keys={};
 const clock=new THREE.Clock();
 const solidObjects=[];
 const cars=[];
+const motorcycles=[];
 
 const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x87b9d5);
 scene.fog=new THREE.Fog(0x87b9d5,180,650);
 
-const camera=new THREE.PerspectiveCamera(
- 65,innerWidth/innerHeight,.1,1200
-);
-
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,1200);
 const renderer=new THREE.WebGLRenderer({
  antialias:false,
  powerPreference:"high-performance"
 });
-
 renderer.setSize(innerWidth,innerHeight);
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 game.appendChild(renderer.domElement);
 
 scene.add(new THREE.HemisphereLight(0xc5e5ff,0x34402b,2));
-
 const sun=new THREE.DirectionalLight(0xffffff,2.1);
 sun.position.set(-100,180,80);
 scene.add(sun);
@@ -176,45 +175,29 @@ const sidewalkMat=mat(0x92999b);
 const whiteMat=mat(0xffffff);
 
 const windowMat=new THREE.MeshStandardMaterial({
- color:0x8bd5ed,
- metalness:.35,
- roughness:.25
+ color:0x8bd5ed,metalness:.35,roughness:.25
 });
 
-/* BASIC OBJECT CREATION */
 function addBox(x,y,z,w,h,d,material,group=scene){
- const mesh=new THREE.Mesh(
-  new THREE.BoxGeometry(w,h,d),
-  material
- );
+ const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);
  mesh.position.set(x,y,z);
  group.add(mesh);
  return mesh;
 }
 
-/* GROUND */
-const ground=new THREE.Mesh(
- new THREE.PlaneGeometry(1000,1000),
- grassMat
-);
+/* GROUND AND ROADS */
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(1000,1000),grassMat);
 ground.rotation.x=-Math.PI/2;
 scene.add(ground);
 
-/* ROADS */
-function road(x,z,w,d){
- addBox(x,.035,z,w,.07,d,roadMat);
-}
-
+function road(x,z,w,d){addBox(x,.035,z,w,.07,d,roadMat)}
 road(0,0,1000,24);
 road(0,0,24,1000);
 
-/* ROAD MARKINGS */
 for(let i=-480;i<=480;i+=18){
  addBox(i,.08,0,8,.025,.22,whiteMat);
  addBox(0,.08,i,.22,.025,8,whiteMat);
 }
-
-/* SIDEWALKS */
 for(const side of [-1,1]){
  addBox(0,.08,side*14,1000,.16,3,sidewalkMat);
  addBox(side*14,.08,0,3,.16,1000,sidewalkMat);
@@ -223,29 +206,19 @@ for(const side of [-1,1]){
 /* BUILDINGS */
 const windowMatrices=[];
 const windowDummy=new THREE.Object3D();
-
-const buildingColors=[
- 0x8c969e,0xb3a18b,0x687d8d,
- 0x9a8c83,0xc1b9a6,0x66766f
-];
+const buildingColors=[0x8c969e,0xb3a18b,0x687d8d,0x9a8c83,0xc1b9a6,0x66766f];
 
 function createBuilding(x,z){
  const w=12+Math.random()*9;
  const d=12+Math.random()*9;
  const h=12+Math.random()*48;
-
- const buildingMat=mat(
-  buildingColors[Math.floor(Math.random()*buildingColors.length)]
- );
+ const buildingMat=mat(buildingColors[Math.floor(Math.random()*buildingColors.length)]);
 
  addBox(x,h/2,z,w,h,d,buildingMat);
-
  solidObjects.push({
   type:"building",
-  minX:x-w/2-1,
-  maxX:x+w/2+1,
-  minZ:z-d/2-1,
-  maxZ:z+d/2+1
+  minX:x-w/2-1,maxX:x+w/2+1,
+  minZ:z-d/2-1,maxZ:z+d/2+1
  });
 
  const floors=Math.max(2,Math.floor(h/4));
@@ -254,11 +227,8 @@ function createBuilding(x,z){
 
  for(let floor=1;floor<floors;floor++){
   const wy=floor*3.4;
-
   for(let col=0;col<columns;col++){
-   const wx=x-w/2+1.5+
-    col*(w-3)/Math.max(1,columns-1);
-
+   const wx=x-w/2+1.5+col*(w-3)/Math.max(1,columns-1);
    for(const side of [-1,1]){
     windowDummy.position.set(wx,wy,z+side*(d/2+.025));
     windowDummy.rotation.set(0,0,0);
@@ -267,11 +237,8 @@ function createBuilding(x,z){
     windowMatrices.push(windowDummy.matrix.clone());
    }
   }
-
   for(let col=0;col<sideColumns;col++){
-   const wz=z-d/2+1.5+
-    col*(d-3)/Math.max(1,sideColumns-1);
-
+   const wz=z-d/2+1.5+col*(d-3)/Math.max(1,sideColumns-1);
    for(const side of [-1,1]){
     windowDummy.position.set(x+side*(w/2+.025),wy,wz);
     windowDummy.rotation.set(0,Math.PI/2,0);
@@ -283,30 +250,18 @@ function createBuilding(x,z){
  }
 }
 
-/* CITY GRID - SHOP LOCATION RESERVED */
 for(let x=-450;x<=450;x+=36){
  for(let z=-450;z<=450;z+=36){
   if(Math.abs(x)<27||Math.abs(z)<27)continue;
   if(x===shopX&&z===shopZ)continue;
-
-  createBuilding(
-   x+(Math.random()-.5)*5,
-   z+(Math.random()-.5)*5
-  );
+  createBuilding(x+(Math.random()-.5)*5,z+(Math.random()-.5)*5);
  }
 }
 
-/* WINDOWS */
 const allWindows=new THREE.InstancedMesh(
- new THREE.BoxGeometry(1,1,1),
- windowMat,
- windowMatrices.length
+ new THREE.BoxGeometry(1,1,1),windowMat,windowMatrices.length
 );
-
-for(let i=0;i<windowMatrices.length;i++){
- allWindows.setMatrixAt(i,windowMatrices[i]);
-}
-
+for(let i=0;i<windowMatrices.length;i++)allWindows.setMatrixAt(i,windowMatrices[i]);
 allWindows.instanceMatrix.needsUpdate=true;
 allWindows.frustumCulled=true;
 scene.add(allWindows);
@@ -315,29 +270,18 @@ scene.add(allWindows);
 function createTree(x,z){
  const tree=new THREE.Group();
  tree.position.set(x,0,z);
-
  const trunk=new THREE.Mesh(
-  new THREE.CylinderGeometry(.25,.4,3,7),
-  mat(0x62452c)
+  new THREE.CylinderGeometry(.25,.4,3,7),mat(0x62452c)
  );
  trunk.position.y=1.5;
  tree.add(trunk);
-
  const leaves=new THREE.Mesh(
-  new THREE.SphereGeometry(2.1,8,7),
-  mat(0x236b3d)
+  new THREE.SphereGeometry(2.1,8,7),mat(0x236b3d)
  );
  leaves.position.y=4;
  tree.add(leaves);
-
  scene.add(tree);
-
- solidObjects.push({
-  type:"tree",
-  x:x,
-  z:z,
-  radius:1.4
- });
+ solidObjects.push({type:"tree",x,z,radius:1.4});
 }
 
 for(let i=-420;i<=420;i+=35){
@@ -352,90 +296,49 @@ for(let i=-420;i<=420;i+=35){
 const shopWallMat=mat(0xc5b69d);
 const shopTrimMat=mat(0x263d50);
 const shopGlassMat=new THREE.MeshStandardMaterial({
- color:0x66c9e8,
- metalness:.35,
- roughness:.2,
- transparent:true,
- opacity:.65
+ color:0x66c9e8,metalness:.35,roughness:.2,transparent:true,opacity:.65
 });
 
 function addSolidRect(minX,maxX,minZ,maxZ){
- solidObjects.push({
-  type:"building",
-  minX,maxX,minZ,maxZ
- });
+ solidObjects.push({type:"building",minX,maxX,minZ,maxZ});
 }
-
 function shopWall(x,y,z,w,h,d,material=shopWallMat){
  addBox(x,y,z,w,h,d,material);
-
- addSolidRect(
-  x-w/2-.25,
-  x+w/2+.25,
-  z-d/2-.25,
-  z+d/2+.25
- );
+ addSolidRect(x-w/2-.25,x+w/2+.25,z-d/2-.25,z+d/2+.25);
 }
-
+function makeShopSign(){
+ const canvas=document.createElement("canvas");
+ canvas.width=512;canvas.height=128;
+ const ctx=canvas.getContext("2d");
+ ctx.fillStyle="#102d43";ctx.fillRect(0,0,512,128);
+ ctx.fillStyle="#42caff";ctx.font="bold 64px Arial";
+ ctx.textAlign="center";ctx.textBaseline="middle";
+ ctx.fillText("GiB MARKET",256,65);
+ const texture=new THREE.CanvasTexture(canvas);
+ const material=new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide});
+ return new THREE.Mesh(new THREE.PlaneGeometry(8,2),material);
+}
 function createShop(){
- const x=shopX;
- const z=shopZ;
-
+ const x=shopX,z=shopZ;
  addBox(x,.12,z,16,.24,16,shopTrimMat);
-
  shopWall(x,4,z+7.8,16,8,.4);
  shopWall(x-7.8,4,z,.4,8,16);
  shopWall(x+7.8,4,z,.4,8,16);
-
  shopWall(x-5,4,z-7.8,6,8,.4);
  shopWall(x+5,4,z-7.8,6,8,.4);
-
- addBox(x,7,z-7.8,4,2,.4,shopWallMat);
-
+ shopWall(x,7,z-7.8,4,2,.4,shopWallMat);
  addBox(x-2,3.7,z-7.65,.18,7.4,.2,shopTrimMat);
  addBox(x+2,3.7,z-7.65,.18,7.4,.2,shopTrimMat);
-
  addBox(x,8.5,z-8.05,8,1.1,.35,shopTrimMat);
-
  const signText=makeShopSign();
  signText.position.set(x,8.55,z-8.23);
  signText.rotation.y=Math.PI;
  scene.add(signText);
-
  addBox(x-5,3.8,z-8.04,4.5,3.7,.08,shopGlassMat);
  addBox(x+5,3.8,z-8.04,4.5,3.7,.08,shopGlassMat);
-
  addBox(x,8.15,z,16,.3,16,shopTrimMat);
  addBox(x,6.8,z-9.1,7,.25,2,shopTrimMat);
 }
-
-function makeShopSign(){
- const canvas=document.createElement("canvas");
- canvas.width=512;
- canvas.height=128;
-
- const ctx=canvas.getContext("2d");
- ctx.fillStyle="#102d43";
- ctx.fillRect(0,0,512,128);
-
- ctx.fillStyle="#42caff";
- ctx.font="bold 64px Arial";
- ctx.textAlign="center";
- ctx.textBaseline="middle";
- ctx.fillText("GiB MARKET",256,65);
-
- const texture=new THREE.CanvasTexture(canvas);
- const material=new THREE.MeshBasicMaterial({
-  map:texture,
-  side:THREE.DoubleSide
- });
-
- return new THREE.Mesh(
-  new THREE.PlaneGeometry(8,2),
-  material
- );
-}
-
 createShop();
 
 /* SHOP INTERIOR */
@@ -448,194 +351,218 @@ const interiorWallMat=mat(0xd8d1c4);
 const shelfMat=mat(0x65452f);
 const counterMat=mat(0x4b3428);
 const interiorLightMat=new THREE.MeshStandardMaterial({
- color:0xffe6a8,
- emissive:0xffc45c,
- emissiveIntensity:.7
+ color:0xffe6a8,emissive:0xffc45c,emissiveIntensity:.7
 });
 
 function createInterior(){
  addBox(0,.12,0,15,.24,15,interiorFloorMat,interiorGroup);
-
  addBox(0,4,7.5,15,8,.35,interiorWallMat,interiorGroup);
-
  addBox(-7.5,4,0,.35,8,15,interiorWallMat,interiorGroup);
  addBox(7.5,4,0,.35,8,15,interiorWallMat,interiorGroup);
-
  addBox(-5,4,-7.5,5,8,.35,interiorWallMat,interiorGroup);
  addBox(5,4,-7.5,5,8,.35,interiorWallMat,interiorGroup);
  addBox(0,7,-7.5,5,2,.35,interiorWallMat,interiorGroup);
-
  addBox(0,8,0,15,.25,15,interiorWallMat,interiorGroup);
-
  addBox(0,1.1,-1.5,7,1.1,1.2,counterMat,interiorGroup);
  addBox(0,1.72,-1.5,7.1,.12,1.3,shopTrimMat,interiorGroup);
-
- addSolidRect(
-  interiorX-3.8,
-  interiorX+3.8,
-  interiorZ-2.3,
-  interiorZ-.7
- );
+ addSolidRect(interiorX-3.8,interiorX+3.8,interiorZ-2.3,interiorZ-.7);
 
  for(let i=0;i<3;i++){
   const z=2+i*1.7;
-
   addBox(-5,2.2,z,1.2,3.8,.5,shelfMat,interiorGroup);
   addBox(-5,1.1,z,1.35,.12,.65,shopTrimMat,interiorGroup);
   addBox(-5,2.3,z,1.35,.12,.65,shopTrimMat,interiorGroup);
   addBox(-5,3.5,z,1.35,.12,.65,shopTrimMat,interiorGroup);
-
-  addSolidRect(
-   interiorX-5.7,
-   interiorX-4.3,
-   interiorZ+z-.29,
-   interiorZ+z+.29
-  );
+  addSolidRect(interiorX-5.7,interiorX-4.3,interiorZ+z-.29,interiorZ+z+.29);
  }
-
  for(let i=0;i<3;i++){
   const z=2+i*1.7;
-
   addBox(5,2.2,z,1.2,3.8,.5,shelfMat,interiorGroup);
   addBox(5,1.1,z,1.35,.12,.65,shopTrimMat,interiorGroup);
   addBox(5,2.3,z,1.35,.12,.65,shopTrimMat,interiorGroup);
   addBox(5,3.5,z,1.35,.12,.65,shopTrimMat,interiorGroup);
-
-  addSolidRect(
-   interiorX+4.3,
-   interiorX+5.7,
-   interiorZ+z-.29,
-   interiorZ+z+.29
-  );
+  addSolidRect(interiorX+4.3,interiorX+5.7,interiorZ+z-.29,interiorZ+z+.29);
  }
-
- const productColors=[
-  0xff5555,0x42caff,0xffd34e,
-  0x59d68a,0xc47bff,0xffffff
- ];
-
+ const productColors=[0xff5555,0x42caff,0xffd34e,0x59d68a,0xc47bff,0xffffff];
  for(let i=0;i<18;i++){
   const side=i%2===0?-5:5;
   const row=Math.floor(i/2)%3;
   const level=Math.floor(i/6);
-
-  addBox(
-   side,
-   1.45+level*1.15,
-   2+row*1.7,
-   .45,.45,.4,
-   mat(productColors[i%productColors.length]),
-   interiorGroup
-  );
+  addBox(side,1.45+level*1.15,2+row*1.7,.45,.45,.4,
+   mat(productColors[i%productColors.length]),interiorGroup);
  }
-
- for(const x of [-4,0,4]){
-  addBox(x,7.75,0,1.5,.08,1.5,interiorLightMat,interiorGroup);
- }
-
+ for(const x of [-4,0,4])addBox(x,7.75,0,1.5,.08,1.5,interiorLightMat,interiorGroup);
  const light=new THREE.PointLight(0xffdca0,35,22);
  light.position.set(0,6,0);
  interiorGroup.add(light);
-
  addSolidRect(interiorX-7.8,interiorX-7.2,interiorZ-7.8,interiorZ+7.8);
  addSolidRect(interiorX+7.2,interiorX+7.8,interiorZ-7.8,interiorZ+7.8);
-
  addSolidRect(interiorX-7.8,interiorX+7.8,interiorZ+7.2,interiorZ+7.8);
-
  addSolidRect(interiorX-7.8,interiorX-2.5,interiorZ-7.8,interiorZ-7.2);
  addSolidRect(interiorX+2.5,interiorX+7.8,interiorZ-7.8,interiorZ-7.2);
 }
-
 createInterior();
 
-/* PLAYER CHARACTER */
+/* PLAYER */
 function createCharacter(color=0x20aaff){
  const group=new THREE.Group();
-
  addBox(0,1.25,0,.8,1.1,.45,mat(color),group);
-
- const head=new THREE.Mesh(
-  new THREE.SphereGeometry(.32,16,12),
-  mat(0xe2b99b)
- );
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.32,16,12),mat(0xe2b99b));
  head.position.y=2.05;
  group.add(head);
-
  const legs=[];
-
  for(const side of [-1,1]){
-  const leg=addBox(
-   side*.2,.45,0,.27,.85,.3,
-   mat(0x172b48),group
-  );
-  legs.push(leg);
+  legs.push(addBox(side*.2,.45,0,.27,.85,.3,mat(0x172b48),group));
  }
-
  group.userData.legs=legs;
  scene.add(group);
  return group;
 }
-
 const player=createCharacter();
 player.position.set(0,0,20);
 player.rotation.y=Math.PI;
 
-/* VEHICLES */
+/* VEHICLE DIMENSIONS
+   Half-width and half-length are used by collision detection.
+*/
+function setVehicleDimensions(vehicle,width,length){
+ vehicle.userData.halfWidth=width/2;
+ vehicle.userData.halfLength=length/2;
+}
+function vehicleRadius(vehicle){
+ return Math.max(vehicle.userData.halfWidth,vehicle.userData.halfLength);
+}
+
+/* CARS */
 function createCar(color=0xd52e36){
  const car=new THREE.Group();
-
  const bodyMat=mat(color,.35,.25);
- const glassMat=new THREE.MeshStandardMaterial({
-  color:0x193b50,
-  metalness:.55,
-  roughness:.2
- });
+ const glassMat=new THREE.MeshStandardMaterial({color:0x193b50,metalness:.55,roughness:.2});
 
  addBox(0,.85,0,2.2,.75,4.2,bodyMat,car);
  addBox(0,1.48,-.25,1.75,.8,2.2,glassMat,car);
-
  for(const side of [-1,1]){
   addBox(side*.72,.88,-2.12,.35,.22,.08,mat(0xfff0b0),car);
   addBox(side*.72,.88,2.12,.35,.22,.08,mat(0xff2222),car);
  }
-
  const wheels=[];
-
  for(const x of [-1.08,1.08]){
   for(const z of [-1.35,1.35]){
-   const wheel=new THREE.Mesh(
-    new THREE.CylinderGeometry(.42,.42,.3,16),
-    mat(0x111318)
-   );
-
+   const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.3,16),mat(0x111318));
    wheel.rotation.z=Math.PI/2;
    wheel.position.set(x,.45,z);
    car.add(wheel);
    wheels.push(wheel);
   }
  }
-
  car.userData.wheels=wheels;
  car.userData.speed=0;
  car.userData.occupied=false;
-
+ car.userData.vehicleType="car";
+ setVehicleDimensions(car,2.2,4.2);
  scene.add(car);
  return car;
 }
 
-/* PARKED CARS */
-const carColors=[
- 0xd52e36,0x1677c8,0xe5e5e5,0x20252d,
- 0xe5b52e,0x23845c,0x8b5ac2
-];
+/* MOTORCYCLES */
+function createMotorcycle(color=0x20aaff){
+ const bike=new THREE.Group();
+ const metal=mat(0x252b32,.35,.65);
+ const body=mat(color,.3,.3);
+ const rubber=mat(0x101216,.9);
+ const seat=mat(0x242329);
+ const chrome=mat(0xb8c5ce,.25,.8);
 
+ /* Wheels */
+ const wheels=[];
+ for(const z of [-1.05,1.05]){
+  const wheel=new THREE.Mesh(
+   new THREE.TorusGeometry(.43,.12,10,20),
+   rubber
+  );
+  wheel.rotation.y=Math.PI/2;
+  wheel.position.set(0,.48,z);
+  bike.add(wheel);
+  wheels.push(wheel);
+
+  const hub=new THREE.Mesh(
+   new THREE.CylinderGeometry(.12,.12,.22,12),
+   chrome
+  );
+  hub.rotation.z=Math.PI/2;
+  hub.position.set(0,.48,z);
+  bike.add(hub);
+ }
+
+ /* Frame and engine */
+ addBox(0,.85,0,.32,.38,.85,metal,bike);
+ addBox(0,1.02,-.08,.65,.3,.85,body,bike);
+ addBox(0,1.28,.25,.58,.18,.72,seat,bike);
+
+ /* Fuel tank */
+ const tank=new THREE.Mesh(
+  new THREE.SphereGeometry(.42,12,10),
+  body
+ );
+ tank.scale.set(.72,.65,1.05);
+ tank.position.set(0,1.35,-.25);
+ bike.add(tank);
+
+ /* Front fork */
+ for(const x of [-.16,.16]){
+  const fork=new THREE.Mesh(
+   new THREE.CylinderGeometry(.045,.055,.9,8),
+   chrome
+  );
+  fork.position.set(x,.95,-.85);
+  fork.rotation.x=-.15;
+  bike.add(fork);
+ }
+
+ /* Handlebar */
+ addBox(0,1.62,-.92,.85,.07,.09,metal,bike);
+ addBox(0,1.58,-.92,.18,.13,.12,body,bike);
+
+ /* Headlight */
+ const headlight=new THREE.Mesh(
+  new THREE.SphereGeometry(.17,12,10),
+  new THREE.MeshStandardMaterial({
+   color:0xfff1bb,emissive:0xffd36a,emissiveIntensity:.8
+  })
+ );
+ headlight.scale.set(1,.8,.5);
+ headlight.position.set(0,1.35,-1.05);
+ bike.add(headlight);
+
+ /* Rear light */
+ addBox(0,1.05,1.08,.25,.12,.08,mat(0xff2222),bike);
+
+ /* Exhaust */
+ const exhaust=new THREE.Mesh(
+  new THREE.CylinderGeometry(.09,.12,.9,10),
+  chrome
+ );
+ exhaust.rotation.x=Math.PI/2;
+ exhaust.position.set(.28,.72,.35);
+ bike.add(exhaust);
+
+ bike.userData.wheels=wheels;
+ bike.userData.speed=0;
+ bike.userData.occupied=false;
+ bike.userData.vehicleType="motorcycle";
+ setVehicleDimensions(bike,1.05,2.65);
+ scene.add(bike);
+ return bike;
+}
+
+/* PARKED CARS */
+const carColors=[0xd52e36,0x1677c8,0xe5e5e5,0x20252d,0xe5b52e,0x23845c,0x8b5ac2];
 for(let i=0;i<12;i++){
  const car=createCar(carColors[i%carColors.length]);
  const side=i%2===0?1:-1;
  car.position.set(-95+i*17,0,side*7);
  cars.push(car);
 }
-
 for(let i=0;i<8;i++){
  const car=createCar(carColors[(i+3)%carColors.length]);
  const side=i%2===0?1:-1;
@@ -644,359 +571,202 @@ for(let i=0;i<8;i++){
  cars.push(car);
 }
 
-/* BUILDING, TREE AND INTERIOR COLLISION */
+/* PARKED MOTORCYCLES */
+const bikeColors=[0x20aaff,0xe52f3c,0x222831,0xf2c230,0x38a66a,0xb05bd5];
+for(let i=0;i<14;i++){
+ const bike=createMotorcycle(bikeColors[i%bikeColors.length]);
+ const side=i%2===0?1:-1;
+ if(i<7){
+  bike.position.set(-75+i*22,0,side*10);
+ }else{
+  bike.position.set(side*10,0,-75+(i-7)*22);
+  bike.rotation.y=Math.PI/2;
+ }
+ motorcycles.push(bike);
+}
+
+/* VEHICLE COLLECTION */
+function allLocalVehicles(){
+ return [...cars,...motorcycles];
+}
+function allRemoteVehicles(){
+ return Object.values(remoteCars).filter(v=>v&&v.visible);
+}
+function allVehicles(){
+ return [...allLocalVehicles(),...allRemoteVehicles()];
+}
+
+/* WORLD COLLISION */
 function collides(x,z,radius=.85){
  for(const o of solidObjects){
   if(o.type==="tree"){
-   const dx=x-o.x;
-   const dz=z-o.z;
-
-   if(dx*dx+dz*dz<(radius+o.radius)**2){
-    return true;
-   }
+   const dx=x-o.x,dz=z-o.z;
+   if(dx*dx+dz*dz<(radius+o.radius)**2)return true;
   }else{
    const cx=Math.max(o.minX,Math.min(x,o.maxX));
    const cz=Math.max(o.minZ,Math.min(z,o.maxZ));
-
-   const dx=x-cx;
-   const dz=z-cz;
-
-   if(dx*dx+dz*dz<radius*radius){
-    return true;
-   }
+   const dx=x-cx,dz=z-cz;
+   if(dx*dx+dz*dz<radius*radius)return true;
   }
  }
  return false;
 }
 
-/* PLAYER AGAINST CARS, BUILDINGS AND TREES */
-function playerBlocked(x,z,radius=.55,ignoreCar=null){
- if(collides(x,z,radius)){
-  return true;
- }
+/* OBB VEHICLE COLLISION */
+function vehicleOverlaps(x,z,rotation,vehicle,extra=.04){
+ if(!vehicle||!vehicle.visible)return false;
 
- const allCars=[
-  ...cars,
-  ...Object.values(remoteCars)
- ];
+ const halfWidth=vehicle.userData.halfWidth||1.1;
+ const halfLength=vehicle.userData.halfLength||2.1;
 
- for(const car of allCars){
-  if(!car||!car.visible||car===ignoreCar)continue;
-
-  const dx=x-car.position.x;
-  const dz=z-car.position.z;
-  const angle=car.rotation.y;
-
-  const localX=Math.cos(angle)*dx-Math.sin(angle)*dz;
-  const localZ=Math.sin(angle)*dx+Math.cos(angle)*dz;
-
-  const halfWidth=1.1;
-  const halfLength=2.1;
-
-  const closestX=Math.max(-halfWidth,Math.min(localX,halfWidth));
-  const closestZ=Math.max(-halfLength,Math.min(localZ,halfLength));
-
-  const distanceX=localX-closestX;
-  const distanceZ=localZ-closestZ;
-
-  if(distanceX*distanceX+distanceZ*distanceZ<radius*radius){
-   return true;
-  }
- }
-
- return false;
-}
-
-/* IMPACT FEEDBACK */
-function registerImpact(power=1){
- if(impactMessageCooldown>0)return;
-
- impactShake=Math.max(
-  impactShake,
-  .12+power*.18
- );
-
- showMessage("Collision!");
- impactMessageCooldown=.8;
-}
-
-/* RECTANGULAR CAR COLLISION */
-function carOverlapsCar(x,z,rotation,other){
-
- if(!other||!other.visible)return false;
-
- const halfWidth=1.1;
- const halfLength=2.1;
-
- const dx=x-other.position.x;
- const dz=z-other.position.z;
+ const dx=x-vehicle.position.x;
+ const dz=z-vehicle.position.z;
 
  const aX=Math.cos(rotation);
  const aZ=-Math.sin(rotation);
  const aLX=Math.sin(rotation);
  const aLZ=Math.cos(rotation);
 
- const bX=Math.cos(other.rotation.y);
- const bZ=-Math.sin(other.rotation.y);
- const bLX=Math.sin(other.rotation.y);
- const bLZ=Math.cos(other.rotation.y);
+ const bX=Math.cos(vehicle.rotation.y);
+ const bZ=-Math.sin(vehicle.rotation.y);
+ const bLX=Math.sin(vehicle.rotation.y);
+ const bLZ=Math.cos(vehicle.rotation.y);
 
- const axes=[
-  [aX,aZ],
-  [aLX,aLZ],
-  [bX,bZ],
-  [bLX,bLZ]
- ];
+ const axes=[[aX,aZ],[aLX,aLZ],[bX,bZ],[bLX,bLZ]];
 
- for(const axis of axes){
-  const [ax,az]=axis;
-
+ for(const [ax,az] of axes){
   const distance=Math.abs(dx*ax+dz*az);
 
   const radiusA=
-   halfWidth*Math.abs(aX*ax+aZ*az)+
-   halfLength*Math.abs(aLX*ax+aLZ*az);
+   1.1*Math.abs(aX*ax+aZ*az)+
+   2.1*Math.abs(aLX*ax+aLZ*az);
 
   const radiusB=
    halfWidth*Math.abs(bX*ax+bZ*az)+
    halfLength*Math.abs(bLX*ax+bLZ*az);
 
-  if(distance>=radiusA+radiusB+.04){
-   return false;
-  }
+  if(distance>=radiusA+radiusB+extra)return false;
  }
-
  return true;
 }
 
-/* CHECK IF A PARKED CAR HAS ROOM TO MOVE */
-function parkedCarBlocked(car,x,z){
+/* PLAYER COLLISION */
+function playerBlocked(x,z,radius=.55,ignoreVehicle=null){
+ if(collides(x,z,radius))return true;
 
- if(collides(x,z,2.05)){
-  return true;
+ for(const vehicle of allVehicles()){
+  if(!vehicle||!vehicle.visible||vehicle===ignoreVehicle)continue;
+
+  const dx=x-vehicle.position.x;
+  const dz=z-vehicle.position.z;
+  const angle=vehicle.rotation.y;
+  const localX=Math.cos(angle)*dx-Math.sin(angle)*dz;
+  const localZ=Math.sin(angle)*dx+Math.cos(angle)*dz;
+  const hw=vehicle.userData.halfWidth||1.1;
+  const hl=vehicle.userData.halfLength||2.1;
+  const closestX=Math.max(-hw,Math.min(localX,hw));
+  const closestZ=Math.max(-hl,Math.min(localZ,hl));
+  const ox=localX-closestX;
+  const oz=localZ-closestZ;
+  if(ox*ox+oz*oz<radius*radius)return true;
  }
-
- for(const other of cars){
-  if(other===car)continue;
-
-  if(carOverlapsCar(
-   x,z,
-   car.rotation.y,
-   other
-  )){
-   return true;
-  }
- }
-
- for(const other of Object.values(remoteCars)){
-  if(!other||!other.visible)continue;
-
-  if(carOverlapsCar(
-   x,z,
-   car.rotation.y,
-   other
-  )){
-   return true;
-  }
- }
-
  return false;
 }
 
-/*
- Push a parked car away from the moving car.
- The car is moved only if the new position is clear.
-*/
+/* IMPACT FEEDBACK */
+function registerImpact(power=1){
+ if(impactMessageCooldown>0)return;
+ impactShake=Math.max(impactShake,.12+power*.18);
+ showMessage("Collision!");
+ impactMessageCooldown=.8;
+}
 
-function pushParkedCar(
- parkedCar,
- movingCar,
- movingX,
- movingZ,
- directionX,
- directionZ,
- impactStrength
-){
+/* CHECK IF PARKED VEHICLE HAS ROOM */
+function parkedVehicleBlocked(vehicle,x,z){
+ const radius=vehicleRadius(vehicle);
+ if(collides(x,z,radius))return true;
 
- if(parkedCar.userData.occupied){
-  return false;
+ for(const other of allVehicles()){
+  if(other===vehicle||!other.visible)continue;
+  if(vehicleOverlaps(x,z,vehicle.rotation.y,other))return true;
  }
+ return false;
+}
 
- const directionLength=Math.hypot(directionX,directionZ);
+/* PUSH PARKED VEHICLE */
+function pushParkedVehicle(parked,moving,movingX,movingZ,dirX,dirZ){
+ if(parked.userData.occupied)return false;
 
- if(directionLength<.001)return false;
-
- const nx=directionX/directionLength;
- const nz=directionZ/directionLength;
-
+ let length=Math.hypot(dirX,dirZ);
+ if(length<.001){
+  dirX=-( -Math.sin(moving.rotation.y));
+  dirZ=-(-Math.cos(moving.rotation.y));
+  length=Math.hypot(dirX,dirZ);
+ }
+ const nx=dirX/length,nz=dirZ/length;
  const speedFactor=Math.min(1,Math.abs(carSpeed)/24);
+ const extraPush=.08+speedFactor*.45;
 
- const extraPush=.08+speedFactor*.65;
-
- /* Search for a clear position beyond the collision */
  for(let distance=.12;distance<=5;distance+=.12){
+  const px=parked.position.x+nx*(distance+extraPush);
+  const pz=parked.position.z+nz*(distance+extraPush);
 
-  const pushDistance=distance+extraPush;
+  if(parkedVehicleBlocked(parked,px,pz))continue;
+  if(vehicleOverlaps(movingX,movingZ,moving.rotation.y,{
+   visible:true,
+   position:{x:px,z:pz},
+   rotation:parked.rotation,
+   userData:parked.userData
+  }))continue;
 
-  const pushedX=parkedCar.position.x+nx*pushDistance;
-  const pushedZ=parkedCar.position.z+nz*pushDistance;
-
-  if(parkedCarBlocked(parkedCar,pushedX,pushedZ)){
-   continue;
-  }
-
-  if(carOverlapsCar(
-   movingX,movingZ,
-   movingCar.rotation.y,
-   {
-    visible:true,
-    position:{x:pushedX,z:pushedZ},
-    rotation:parkedCar.rotation
-   }
-  )){
-   continue;
-  }
-
-  parkedCar.position.x=pushedX;
-  parkedCar.position.z=pushedZ;
-
-  /* Small visual reaction from the impact */
-  parkedCar.rotation.y+=
-   Math.sign(directionX*directionZ)*Math.min(.08,impactStrength*.002);
-
+  parked.position.x=px;
+  parked.position.z=pz;
+  parked.rotation.y+=Math.sign(dirX*dirZ)*.025;
   return true;
  }
-
  return false;
 }
 
-/* CHECK A PROPOSED CAR POSITION */
-function carPositionBlocked(movingCar,x,z){
-
- if(collides(x,z,2.05)){
-  return true;
- }
-
- for(const other of cars){
-  if(other===movingCar)continue;
-
-  if(carOverlapsCar(
-   x,z,
-   movingCar.rotation.y,
-   other
-  )){
-   return true;
-  }
- }
-
- for(const other of Object.values(remoteCars)){
-  if(!other||!other.visible)continue;
-
-  if(carOverlapsCar(
-   x,z,
-   movingCar.rotation.y,
-   other
-  )){
-   return true;
-  }
- }
-
- return false;
-}
-
-/*
- Move the driven car in short steps.
- When it meets a parked car, try to push it.
- If the parked car cannot move, stop the driven car.
-*/
-
-function tryMoveCar(movingCar,newX,newZ){
-
- const oldX=movingCar.position.x;
- const oldZ=movingCar.position.z;
-
- const dx=newX-oldX;
- const dz=newZ-oldZ;
-
+/* MOVE VEHICLE IN SMALL STEPS */
+function tryMoveVehicle(moving,newX,newZ){
+ const oldX=moving.position.x;
+ const oldZ=moving.position.z;
+ const dx=newX-oldX,dz=newZ-oldZ;
  const distance=Math.hypot(dx,dz);
- const steps=Math.max(1,Math.ceil(distance/.15));
+ const steps=Math.max(1,Math.ceil(distance/.14));
 
  for(let i=1;i<=steps;i++){
+  const t=i/steps;
+  const testX=oldX+dx*t;
+  const testZ=oldZ+dz*t;
 
-  const progress=i/steps;
-
-  const testX=oldX+dx*progress;
-  const testZ=oldZ+dz*progress;
-
-  /* Buildings and trees cannot be pushed */
-  if(collides(testX,testZ,2.05)){
+  if(collides(testX,testZ,vehicleRadius(moving))){
    registerImpact(1);
    return false;
   }
 
-  let blocked=false;
-
-  /* Check local parked cars */
-  for(const other of cars){
-
-   if(other===movingCar)continue;
-
-   if(!carOverlapsCar(
-    testX,testZ,
-    movingCar.rotation.y,
-    other
-   )){
-    continue;
-   }
+  for(const other of allLocalVehicles()){
+   if(other===moving)continue;
+   if(!vehicleOverlaps(testX,testZ,moving.rotation.y,other))continue;
 
    const pushX=other.position.x-testX;
    const pushZ=other.position.z-testZ;
 
-   const pushed=pushParkedCar(
-    other,
-    movingCar,
-    testX,
-    testZ,
-    pushX,
-    pushZ,
-    Math.abs(carSpeed)
-   );
-
-   if(!pushed){
-    blocked=true;
-    break;
+   if(!pushParkedVehicle(other,moving,testX,testZ,pushX,pushZ)){
+    registerImpact(1);
+    return false;
    }
   }
 
-  if(blocked){
-   registerImpact(1);
-   return false;
-  }
-
-  /* Remote player cars are solid obstacles */
-  for(const other of Object.values(remoteCars)){
-
-   if(!other||!other.visible)continue;
-
-   if(carOverlapsCar(
-    testX,testZ,
-    movingCar.rotation.y,
-    other
-   )){
-    blocked=true;
-    break;
+  for(const other of allRemoteVehicles()){
+   if(vehicleOverlaps(testX,testZ,moving.rotation.y,other)){
+    registerImpact(1);
+    return false;
    }
-  }
-
-  if(blocked){
-   registerImpact(1);
-   return false;
   }
  }
-
- movingCar.position.x=newX;
- movingCar.position.z=newZ;
-
+ moving.position.x=newX;
+ moving.position.z=newZ;
  return true;
 }
 
@@ -1010,216 +780,154 @@ window.addEventListener("keydown",e=>{
  }
 
  if(key==="e"){
-  if(isInsideBuilding){
-   return;
-  }else if(nearbyBuilding&&!isDriving){
-   enterBuilding();
-  }else{
-   enterCar();
+  if(!isInsideBuilding){
+   if(nearbyBuilding&&!isDriving)enterBuilding();
+   else enterCar();
   }
  }
-
  if(key==="f"){
-  if(isInsideBuilding){
-   exitBuilding();
-  }else{
-   exitCar();
-  }
+  if(isInsideBuilding)exitBuilding();
+  else exitCar();
  }
 });
+window.addEventListener("keyup",e=>{keys[e.key.toLowerCase()]=false});
 
-window.addEventListener("keyup",e=>{
- keys[e.key.toLowerCase()]=false;
-});
-
-/* MOUSE CAMERA CONTROL */
+/* MOUSE CAMERA */
 renderer.domElement.addEventListener("mousedown",e=>{
  mouseDown=true;
  lastMouseX=e.clientX;
  lastMouseY=e.clientY;
 });
-
-window.addEventListener("mouseup",()=>{
- mouseDown=false;
-});
-
+window.addEventListener("mouseup",()=>{mouseDown=false});
 window.addEventListener("mousemove",e=>{
  if(!mouseDown)return;
-
  const dx=e.clientX-lastMouseX;
  const dy=e.clientY-lastMouseY;
-
  cameraYaw-=dx*.005;
-
- cameraPitch=Math.max(
-  .05,
-  Math.min(1.05,cameraPitch+dy*.003)
- );
-
- if(!isDriving&&!isInsideBuilding){
-  player.rotation.y=cameraYaw+Math.PI;
- }
-
+ cameraPitch=Math.max(.05,Math.min(1.05,cameraPitch+dy*.003));
+ if(!isDriving&&!isInsideBuilding)player.rotation.y=cameraYaw+Math.PI;
  lastMouseX=e.clientX;
  lastMouseY=e.clientY;
 });
-
-/* CAMERA ZOOM */
 renderer.domElement.addEventListener("wheel",e=>{
- if(isInsideBuilding){
-  cameraDistance=Math.max(
-   2.5,
-   Math.min(5,cameraDistance+e.deltaY*.01)
-  );
- }else{
-  cameraDistance=Math.max(
-   4,
-   Math.min(22,cameraDistance+e.deltaY*.01)
-  );
- }
+ cameraDistance=isInsideBuilding?
+  Math.max(2.5,Math.min(5,cameraDistance+e.deltaY*.01)):
+  Math.max(4,Math.min(22,cameraDistance+e.deltaY*.01));
 },{passive:true});
 
-/* FIND NEARBY SHOP */
+/* NEARBY SHOP */
 function findNearbyBuilding(){
  if(isInsideBuilding||isDriving)return false;
-
- const doorX=shopX;
- const doorZ=shopZ-8.5;
-
  const distance=Math.hypot(
-  player.position.x-doorX,
-  player.position.z-doorZ
+  player.position.x-shopX,
+  player.position.z-(shopZ-8.5)
  );
-
  return distance<5.5;
 }
-
-/* ENTER SHOP */
 function enterBuilding(){
  if(isDriving||isInsideBuilding||!nearbyBuilding)return;
-
- outsidePosition={
-  x:player.position.x,
-  z:player.position.z
- };
-
+ outsidePosition={x:player.position.x,z:player.position.z};
  isInsideBuilding=true;
-
  player.position.set(interiorX,0,interiorZ+2);
  player.rotation.y=Math.PI;
-
  cameraYaw=0;
  cameraPitch=.28;
  cameraDistance=3.2;
-
  nearbyCar=null;
  nearbyBuilding=false;
-
  showMessage("Welcome to GiB Market!");
  updateMode();
 }
-
-/* EXIT SHOP */
 function exitBuilding(){
  if(!isInsideBuilding)return;
-
  isInsideBuilding=false;
-
  const returnX=outsidePosition?outsidePosition.x:shopX;
  player.position.set(returnX,0,shopZ-10);
-
  outsidePosition=null;
  cameraYaw=0;
  cameraDistance=10;
-
  showMessage("You left GiB Market.");
  updateMode();
 }
 
-/* VEHICLE INTERACTION */
+/* FIND NEARBY VEHICLE */
 function findNearbyCar(){
  if(isInsideBuilding)return null;
-
  let best=null;
  let bestDistance=5.5;
 
- for(const car of cars){
-  if(car.userData.occupied)continue;
-
-  const dx=player.position.x-car.position.x;
-  const dz=player.position.z-car.position.z;
+ for(const vehicle of allLocalVehicles()){
+  if(vehicle.userData.occupied)continue;
+  const dx=player.position.x-vehicle.position.x;
+  const dz=player.position.z-vehicle.position.z;
   const distance=Math.hypot(dx,dz);
-
   if(distance<bestDistance){
    bestDistance=distance;
-   best=car;
+   best=vehicle;
   }
  }
-
  return best;
 }
 
+/* ENTER VEHICLE */
 function enterCar(){
  if(isDriving||isInsideBuilding||!nearbyCar)return;
 
  currentCar=nearbyCar;
  currentCar.userData.occupied=true;
  currentCar.userData.speed=0;
-
  isDriving=true;
  player.visible=false;
  carSpeed=0;
-
  cameraYaw=0;
  cameraPitch=.28;
- cameraDistance=10;
+ cameraDistance=currentCar.userData.vehicleType==="motorcycle"?7:10;
 
- showMessage("You entered a vehicle!");
+ showMessage(
+  currentCar.userData.vehicleType==="motorcycle"?
+  "You got on the motorcycle!":"You entered the car!"
+ );
  updateMode();
 }
 
+/* EXIT VEHICLE */
 function exitCar(){
  if(!isDriving||!currentCar)return;
 
- const side=new THREE.Vector3(2,0,0);
-
- side.applyAxisAngle(
-  new THREE.Vector3(0,1,0),
-  currentCar.rotation.y
+ const side=new THREE.Vector3(
+  currentCar.userData.vehicleType==="motorcycle"?1.5:2,
+  0,0
  );
+ side.applyAxisAngle(new THREE.Vector3(0,1,0),currentCar.rotation.y);
 
  const exitX=currentCar.position.x+side.x;
  const exitZ=currentCar.position.z+side.z;
 
  if(playerBlocked(exitX,exitZ,.55,currentCar)){
-  showMessage("There is no room to exit here.");
+  showMessage("There is no room to get off here.");
   return;
  }
 
  player.position.set(exitX,0,exitZ);
  player.visible=true;
-
  currentCar.userData.occupied=false;
  currentCar.userData.speed=0;
-
  currentCar=null;
  carSpeed=0;
  isDriving=false;
-
  cameraYaw=0;
  cameraPitch=.28;
  cameraDistance=10;
-
  showMessage("You left the vehicle.");
  updateMode();
 }
-
 function updateMode(){
  let mode="MODE: WALKING";
-
- if(isDriving)mode="MODE: DRIVING";
+ if(isDriving&&currentCar){
+  mode=currentCar.userData.vehicleType==="motorcycle"?
+   "MODE: MOTORCYCLE":"MODE: DRIVING";
+ }
  if(isInsideBuilding)mode="MODE: INSIDE SHOP";
-
  document.getElementById("mode").textContent=mode;
 }
 
@@ -1227,67 +935,45 @@ function updateMode(){
 function showMessage(text){
  messageBox.textContent=text;
  messageBox.style.display="block";
-
  clearTimeout(messageTimer);
-
- messageTimer=setTimeout(()=>{
-  messageBox.style.display="none";
- },1800);
+ messageTimer=setTimeout(()=>{messageBox.style.display="none"},1800);
 }
 
 /* PLAYER MOVEMENT */
 function movePlayer(delta){
- const turning=
-  (keys.a||keys.arrowleft?1:0)-
-  (keys.d||keys.arrowright?1:0);
-
+ const turning=(keys.a||keys.arrowleft?1:0)-(keys.d||keys.arrowright?1:0);
  if(turning!==0){
   cameraYaw+=turning*2.4*delta;
   player.rotation.y=cameraYaw+Math.PI;
  }
 
- const forward=(keys.w||keys.arrowup?1:0)-
-               (keys.s||keys.arrowdown?1:0);
-
+ const forward=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0);
  const speed=keys.shift?13:7;
-
  const dx=-Math.sin(cameraYaw)*forward*speed*delta;
  const dz=-Math.cos(cameraYaw)*forward*speed*delta;
-
  const movementRadius=isInsideBuilding?.38:.55;
 
  if(forward!==0){
   const nx=player.position.x+dx;
   const nz=player.position.z+dz;
-
   let hitObstacle=false;
 
-  if(!playerBlocked(nx,player.position.z,movementRadius)){
-   player.position.x=nx;
-  }else{
-   hitObstacle=true;
-  }
+  if(!playerBlocked(nx,player.position.z,movementRadius))player.position.x=nx;
+  else hitObstacle=true;
 
-  if(!playerBlocked(player.position.x,nz,movementRadius)){
-   player.position.z=nz;
-  }else{
-   hitObstacle=true;
-  }
+  if(!playerBlocked(player.position.x,nz,movementRadius))player.position.z=nz;
+  else hitObstacle=true;
 
-  if(hitObstacle){
-   registerImpact(.5);
-  }
+  if(hitObstacle)registerImpact(.5);
  }
 
  if(keys[" "]&&!isJumping){
   playerYVelocity=7;
   isJumping=true;
  }
-
  if(isJumping){
   playerYVelocity-=18*delta;
   player.position.y+=playerYVelocity*delta;
-
   if(player.position.y<=0){
    player.position.y=0;
    playerYVelocity=0;
@@ -1296,7 +982,6 @@ function movePlayer(delta){
  }
 
  const legs=player.userData.legs;
-
  if(forward!==0){
   const swing=Math.sin(performance.now()*.012)*.45*Math.sign(forward);
   legs[0].rotation.x=swing;
@@ -1307,61 +992,59 @@ function movePlayer(delta){
  }
 }
 
-/* DRIVING */
+/* DRIVING CARS AND MOTORCYCLES */
 function driveCar(delta){
-
  if(!currentCar)return;
 
+ const isBike=currentCar.userData.vehicleType==="motorcycle";
  let acceleration=0;
 
- if(keys.w||keys.arrowup){
-  acceleration=keys.shift?30:19;
- }
-
- if(keys.s||keys.arrowdown){
-  acceleration=-13;
- }
+ if(keys.w||keys.arrowup)acceleration=keys.shift? (isBike?25:30):(isBike?16:19);
+ if(keys.s||keys.arrowdown)acceleration=-(isBike?10:13);
 
  carSpeed+=acceleration*delta;
 
- if(keys[" "]){
-  carSpeed*=Math.pow(.05,delta);
- }
+ if(keys[" "])carSpeed*=Math.pow(.05,delta);
 
- carSpeed=Math.max(-9,Math.min(32,carSpeed));
+ const maxForward=isBike?25:32;
+ const maxReverse=isBike?7:9;
+ carSpeed=Math.max(-maxReverse,Math.min(maxForward,carSpeed));
 
- const steering=
-  (keys.a||keys.arrowleft?1:0)+
-  (keys.d||keys.arrowright?-1:0);
+ const steering=(keys.a||keys.arrowleft?1:0)+(keys.d||keys.arrowright?-1:0);
 
  if(Math.abs(carSpeed)>.4){
-
   const previousRotation=currentCar.rotation.y;
+  const steeringPower=isBike?2.3:1.8;
+  currentCar.rotation.y+=steering*delta*steeringPower*Math.sign(carSpeed);
 
-  currentCar.rotation.y+=
-   steering*delta*1.8*Math.sign(carSpeed);
-
-  if(carPositionBlocked(
-   currentCar,
+  /* Restore rotation if turning would place vehicle inside an obstacle */
+  if(collides(
    currentCar.position.x,
-   currentCar.position.z
+   currentCar.position.z,
+   vehicleRadius(currentCar)
   )){
    currentCar.rotation.y=previousRotation;
+  }else{
+   for(const other of allVehicles()){
+    if(other!==currentCar&&vehicleOverlaps(
+     currentCar.position.x,currentCar.position.z,
+     currentCar.rotation.y,other
+    )){
+     currentCar.rotation.y=previousRotation;
+     break;
+    }
+   }
   }
  }
 
  const forward=new THREE.Vector3(
-  -Math.sin(currentCar.rotation.y),
-  0,
-  -Math.cos(currentCar.rotation.y)
+  -Math.sin(currentCar.rotation.y),0,-Math.cos(currentCar.rotation.y)
  );
 
  const nx=currentCar.position.x+forward.x*carSpeed*delta;
  const nz=currentCar.position.z+forward.z*carSpeed*delta;
 
- if(!tryMoveCar(currentCar,nx,nz)){
-  carSpeed=0;
- }
+ if(!tryMoveVehicle(currentCar,nx,nz))carSpeed=0;
 
  currentCar.userData.speed=carSpeed;
 
@@ -1376,115 +1059,63 @@ const cameraForward=new THREE.Vector3();
 const cameraOffset=new THREE.Vector3();
 
 function updateCamera(delta){
-
- const target=isDriving&&currentCar?
-  currentCar.position:player.position;
+ const target=isDriving&&currentCar?currentCar.position:player.position;
 
  if(isDriving&&currentCar){
-
   cameraForward.set(
-   -Math.sin(currentCar.rotation.y),
-   0,
-   -Math.cos(currentCar.rotation.y)
+   -Math.sin(currentCar.rotation.y),0,-Math.cos(currentCar.rotation.y)
   );
-
   cameraTarget.set(
-   target.x+cameraForward.x*3,
-   target.y+1.3,
-   target.z+cameraForward.z*3
+   target.x+cameraForward.x*2,
+   target.y+(currentCar.userData.vehicleType==="motorcycle"?1.1:1.3),
+   target.z+cameraForward.z*2
   );
-
   const orbitAngle=currentCar.rotation.y+cameraYaw;
-
   cameraOffset.set(
    Math.sin(orbitAngle)*cameraDistance,
-   2.5+cameraPitch*7,
+   (currentCar.userData.vehicleType==="motorcycle"?1.8:2.5)+cameraPitch*7,
    Math.cos(orbitAngle)*cameraDistance
   );
-
  }else if(isInsideBuilding){
-
-  cameraTarget.set(
-   target.x,
-   target.y+1.4,
-   target.z
-  );
-
-  cameraOffset.set(
-   Math.sin(cameraYaw)*cameraDistance,
-   3.2,
-   Math.cos(cameraYaw)*cameraDistance
-  );
-
+  cameraTarget.set(target.x,target.y+1.4,target.z);
+  cameraOffset.set(Math.sin(cameraYaw)*cameraDistance,3.2,Math.cos(cameraYaw)*cameraDistance);
  }else{
-
-  cameraTarget.set(
-   target.x,
-   target.y+1.4,
-   target.z
-  );
-
-  cameraOffset.set(
-   Math.sin(cameraYaw)*cameraDistance,
-   4+cameraPitch*7,
-   Math.cos(cameraYaw)*cameraDistance
-  );
+  cameraTarget.set(target.x,target.y+1.4,target.z);
+  cameraOffset.set(Math.sin(cameraYaw)*cameraDistance,4+cameraPitch*7,Math.cos(cameraYaw)*cameraDistance);
  }
 
  const desired=cameraTarget.clone().add(cameraOffset);
-
- camera.position.lerp(
-  desired,
-  Math.min(1,delta*6)
- );
+ camera.position.lerp(desired,Math.min(1,delta*6));
 
  if(impactShake>0){
   camera.position.x+=(Math.random()-.5)*impactShake;
   camera.position.y+=(Math.random()-.5)*impactShake;
-
   impactShake*=Math.pow(.04,delta);
-
-  if(impactShake<.005){
-   impactShake=0;
-  }
+  if(impactShake<.005)impactShake=0;
  }
-
  camera.lookAt(cameraTarget);
 }
 
 /* MULTIPLAYER */
-function cityPlayersPath(){
- return `cities/${currentCity}/players`;
-}
+function cityPlayersPath(){return `cities/${currentCity}/players`;}
 
 function makeRemoteCharacter(uid){
- const colors=[
-  0xff9e35,0x39d6a1,0xc47bff,
-  0xff668b,0xe5e5e5
- ];
-
+ const colors=[0xff9e35,0x39d6a1,0xc47bff,0xff668b,0xe5e5e5];
  const avatar=createCharacter(colors[uid.length%colors.length]);
  avatar.userData.uid=uid;
  return avatar;
 }
-
-function makeRemoteCar(uid){
+function makeRemoteCar(uid,type="car"){
  const colors=[0x1e9bd7,0xe2a52a,0x8a55c7,0x43a878];
-
- const car=createCar(colors[uid.length%colors.length]);
- car.userData.remote=true;
- return car;
+ const vehicle=type==="motorcycle"?
+  createMotorcycle(colors[uid.length%colors.length]):
+  createCar(colors[uid.length%colors.length]);
+ vehicle.userData.remote=true;
+ return vehicle;
 }
-
 function clearRemoteObjects(){
- for(const avatar of Object.values(remoteAvatars)){
-  scene.remove(avatar);
- }
-
- for(const car of Object.values(remoteCars)){
-  scene.remove(car);
- }
-
+ for(const avatar of Object.values(remoteAvatars))scene.remove(avatar);
+ for(const vehicle of Object.values(remoteCars))scene.remove(vehicle);
  remoteAvatars={};
  remoteCars={};
 }
@@ -1494,69 +1125,45 @@ function listenToCity(){
   unsubscribePlayers();
   unsubscribePlayers=null;
  }
-
  clearRemoteObjects();
-
  if(!myUid)return;
 
  const playersRef=ref(db,cityPlayersPath());
-
  unsubscribePlayers=onValue(playersRef,snapshot=>{
   const data=snapshot.val()||{};
   let count=1;
 
   for(const [uid,p] of Object.entries(data)){
    if(uid===myUid)continue;
-
    count++;
 
-   if(!remoteAvatars[uid]){
-    remoteAvatars[uid]=makeRemoteCharacter(uid);
-   }
-
+   if(!remoteAvatars[uid])remoteAvatars[uid]=makeRemoteCharacter(uid);
    const avatar=remoteAvatars[uid];
 
    if(p.interior){
     avatar.visible=false;
-
-    if(remoteCars[uid]){
-     remoteCars[uid].visible=false;
-    }
-
+    if(remoteCars[uid])remoteCars[uid].visible=false;
     continue;
    }
 
    if(p.vehicle&&p.vehicle.active){
     avatar.visible=false;
+    const type=p.vehicle.type==="motorcycle"?"motorcycle":"car";
 
-    if(!remoteCars[uid]){
-     remoteCars[uid]=makeRemoteCar(uid);
+    if(!remoteCars[uid]||remoteCars[uid].userData.vehicleType!==type){
+     if(remoteCars[uid])scene.remove(remoteCars[uid]);
+     remoteCars[uid]=makeRemoteCar(uid,type);
     }
 
-    const remoteCar=remoteCars[uid];
-
-    remoteCar.visible=true;
-    remoteCar.position.set(
-     p.vehicle.x||0,
-     0,
-     p.vehicle.z||0
-    );
-
-    remoteCar.rotation.y=p.vehicle.rotation||0;
+    const remoteVehicle=remoteCars[uid];
+    remoteVehicle.visible=true;
+    remoteVehicle.position.set(p.vehicle.x||0,0,p.vehicle.z||0);
+    remoteVehicle.rotation.y=p.vehicle.rotation||0;
    }else{
     avatar.visible=true;
-
-    avatar.position.set(
-     p.x||0,
-     0,
-     p.z||0
-    );
-
+    avatar.position.set(p.x||0,0,p.z||0);
     avatar.rotation.y=p.rotation||0;
-
-    if(remoteCars[uid]){
-     remoteCars[uid].visible=false;
-    }
+    if(remoteCars[uid])remoteCars[uid].visible=false;
    }
   }
 
@@ -1566,48 +1173,32 @@ function listenToCity(){
     delete remoteAvatars[uid];
    }
   }
-
   for(const uid of Object.keys(remoteCars)){
    if(!data[uid]){
     scene.remove(remoteCars[uid]);
     delete remoteCars[uid];
    }
   }
-
-  document.getElementById("players").textContent=
-   "Players online: "+count;
+  document.getElementById("players").textContent="Players online: "+count;
  });
 }
 
-/* FIREBASE POSITION */
+/* FIREBASE POSITION SYNC */
 async function publishPosition(){
  if(!myUid)return;
 
- const playerRef=ref(
-  db,
-  `${cityPlayersPath()}/${myUid}`
- );
-
+ const playerRef=ref(db,`${cityPlayersPath()}/${myUid}`);
  const data={
-  x:isDriving&&currentCar?
-   currentCar.position.x:player.position.x,
-
-  y:isDriving&&currentCar?
-   currentCar.position.y:player.position.y,
-
-  z:isDriving&&currentCar?
-   currentCar.position.z:player.position.z,
-
-  rotation:isDriving&&currentCar?
-   currentCar.rotation.y:player.rotation.y,
-
+  x:isDriving&&currentCar?currentCar.position.x:player.position.x,
+  y:isDriving&&currentCar?currentCar.position.y:player.position.y,
+  z:isDriving&&currentCar?currentCar.position.z:player.position.z,
+  rotation:isDriving&&currentCar?currentCar.rotation.y:player.rotation.y,
   city:currentCity,
   updatedAt:Date.now(),
-
   interior:isInsideBuilding,
-
   vehicle:isDriving&&currentCar?{
    active:true,
+   type:currentCar.userData.vehicleType,
    x:currentCar.position.x,
    z:currentCar.position.z,
    rotation:currentCar.rotation.y
@@ -1627,20 +1218,15 @@ try{
  await signInAnonymously(auth);
 }catch(error){
  console.error(error);
- statusText.textContent=
-  "Sign-in failed. Enable Anonymous Authentication.";
+ statusText.textContent="Sign-in failed. Enable Anonymous Authentication.";
 }
 
 onAuthStateChanged(auth,async user=>{
  if(!user)return;
-
  myUid=user.uid;
-
- statusText.textContent=
-  "Connected - "+currentCity.toUpperCase();
+ statusText.textContent="Connected - "+currentCity.toUpperCase();
 
  const myRef=ref(db,`${cityPlayersPath()}/${myUid}`);
-
  try{
   await onDisconnect(myRef).remove();
   await publishPosition();
@@ -1656,11 +1242,8 @@ citySelect.addEventListener("change",async()=>{
  const newCity=citySelect.value;
 
  if(myUid){
-  try{
-   await remove(ref(db,`${cityPlayersPath()}/${myUid}`));
-  }catch(error){
-   console.error(error);
-  }
+  try{await remove(ref(db,`${cityPlayersPath()}/${myUid}`));}
+  catch(error){console.error(error);}
  }
 
  if(isDriving){
@@ -1670,50 +1253,32 @@ citySelect.addEventListener("change",async()=>{
   carSpeed=0;
   player.visible=true;
  }
-
  if(isInsideBuilding){
   isInsideBuilding=false;
   outsidePosition=null;
  }
 
  updateMode();
-
  currentCity=newCity;
  player.position.set(0,0,20);
-
- statusText.textContent=
-  "Entering "+currentCity.toUpperCase()+"...";
-
+ statusText.textContent="Entering "+currentCity.toUpperCase()+"...";
  listenToCity();
  showMessage("Welcome to "+currentCity.toUpperCase()+"!");
-
- if(myUid){
-  await publishPosition();
- }
+ if(myUid)await publishPosition();
 });
 
 /* MAIN GAME LOOP */
 function animate(){
  requestAnimationFrame(animate);
-
  const delta=Math.min(clock.getDelta(),.04);
 
- impactMessageCooldown=Math.max(
-  0,
-  impactMessageCooldown-delta
- );
+ impactMessageCooldown=Math.max(0,impactMessageCooldown-delta);
 
- if(isDriving){
-  driveCar(delta);
- }else{
-  movePlayer(delta);
- }
+ if(isDriving)driveCar(delta);
+ else movePlayer(delta);
 
- nearbyBuilding=!isDriving&&!isInsideBuilding?
-  findNearbyBuilding():false;
-
- nearbyCar=isDriving||isInsideBuilding?
-  null:findNearbyCar();
+ nearbyBuilding=!isDriving&&!isInsideBuilding?findNearbyBuilding():false;
+ nearbyCar=isDriving||isInsideBuilding?null:findNearbyCar();
 
  if(isInsideBuilding){
   interaction.style.display="block";
@@ -1723,7 +1288,8 @@ function animate(){
   interaction.textContent="Press E to enter GiB Market";
  }else if(nearbyCar){
   interaction.style.display="block";
-  interaction.textContent="Press E to enter vehicle";
+  interaction.textContent=nearbyCar.userData.vehicleType==="motorcycle"?
+   "Press E to ride motorcycle":"Press E to enter vehicle";
  }else if(isDriving){
   interaction.style.display="block";
   interaction.textContent="Press F to exit vehicle";
@@ -1737,7 +1303,6 @@ function animate(){
   "Speed: "+Math.round(Math.abs(carSpeed)*3.6)+" km/h";
 
  syncTimer+=delta;
-
  if(syncTimer>.5){
   syncTimer=0;
   publishPosition();
@@ -1745,7 +1310,6 @@ function animate(){
 
  renderer.render(scene,camera);
 }
-
 animate();
 
 /* RESIZE */
