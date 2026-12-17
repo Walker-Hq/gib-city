@@ -4,7 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GiB City - Build 1.5</title>
+<title>GiB City - Build 1.6</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial,sans-serif}
@@ -59,13 +59,11 @@ body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial
   <div id="brand">GiB CITY</div>
   <div id="status">Loading city...</div>
  </div>
-
  <div id="walletPanel" class="panel">
   <div id="walletTitle">MY WALLET</div>
   <div id="walletBalance">$0</div>
   <div id="walletNote">PROTOTYPE BALANCE</div>
  </div>
-
  <div class="panel">
   <select id="citySelect">
    <option value="new-york">New York City</option>
@@ -135,14 +133,10 @@ body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial
 <script type="module">
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-import {
- getDatabase,ref,set,onValue,onDisconnect,remove
-} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
-import {
- getAuth,signInAnonymously,onAuthStateChanged
-} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import {getDatabase,ref,set,onValue,onDisconnect,remove} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
+import {getAuth,signInAnonymously,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 
-/* FIREBASE CONFIG */
+/* FIREBASE */
 const firebaseConfig={
  apiKey:"AIzaSyDJQEgdnL_cdhCpwcQvp2OHXkEvCFW1FE",
  authDomain:"gib-city.firebaseapp.com",
@@ -172,14 +166,12 @@ let unsubscribePlayers=null;
 let remoteAvatars={};
 let remoteCars={};
 
-/* WALLET SYSTEM */
 let walletBalance=0;
 let walletStorageKey=null;
 
 function updateWalletDisplay(){
  walletBalanceText.textContent="$"+walletBalance.toLocaleString("en-US");
 }
-
 function loadWallet(uid){
  walletStorageKey="gibCityWallet_"+uid;
  try{
@@ -192,19 +184,18 @@ function loadWallet(uid){
    walletBalance=Number.isFinite(parsed)&&parsed>=0?parsed:0;
   }
  }catch(error){
-  console.error("Wallet storage could not be accessed:",error);
+  console.error(error);
   walletBalance=0;
  }
  updateWalletDisplay();
 }
-
 function saveWallet(){
  if(!walletStorageKey)return;
  try{
   localStorage.setItem(walletStorageKey,String(walletBalance));
   updateWalletDisplay();
  }catch(error){
-  console.error("Wallet could not be saved:",error);
+  console.error(error);
   showMessage("Wallet could not be saved on this device.");
  }
 }
@@ -213,34 +204,21 @@ let isDriving=false;
 let currentCar=null;
 let nearbyCar=null;
 let carSpeed=0;
-
 let isInsideBuilding=false;
 let nearbyBuilding=false;
 let outsidePosition=null;
-
 let nearbyGarage=false;
 let garageOpen=false;
 
-const garageX=-36;
-const garageZ=36;
-const shopX=36;
-const shopZ=36;
-const interiorX=2000;
-const interiorZ=2000;
+const garageX=-36,garageZ=36;
+const shopX=36,shopZ=36;
+const interiorX=2000,interiorZ=2000;
 
-let cameraYaw=0;
-let cameraPitch=.28;
-let cameraDistance=10;
-let mouseDown=false;
-let lastMouseX=0;
-let lastMouseY=0;
-
-let playerYVelocity=0;
-let isJumping=false;
-let syncTimer=0;
-let messageTimer=null;
-let impactShake=0;
-let impactMessageCooldown=0;
+let cameraYaw=0,cameraPitch=.28,cameraDistance=10;
+let mouseDown=false,lastMouseX=0,lastMouseY=0;
+let playerYVelocity=0,isJumping=false;
+let syncTimer=0,messageTimer=null;
+let impactShake=0,impactMessageCooldown=0;
 
 const keys={};
 const clock=new THREE.Clock();
@@ -253,10 +231,7 @@ scene.background=new THREE.Color(0x87b9d5);
 scene.fog=new THREE.Fog(0x87b9d5,180,650);
 
 const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,1200);
-const renderer=new THREE.WebGLRenderer({
- antialias:false,
- powerPreference:"high-performance"
-});
+const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:"high-performance"});
 renderer.setSize(innerWidth,innerHeight);
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
 renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -267,7 +242,6 @@ const sun=new THREE.DirectionalLight(0xffffff,2.1);
 sun.position.set(-100,180,80);
 scene.add(sun);
 
-/* MATERIALS */
 const mat=(color,roughness=.8,metalness=0)=>
  new THREE.MeshStandardMaterial({color,roughness,metalness});
 
@@ -275,10 +249,7 @@ const grassMat=mat(0x4d7651);
 const roadMat=mat(0x252c34);
 const sidewalkMat=mat(0x92999b);
 const whiteMat=mat(0xffffff);
-
-const windowMat=new THREE.MeshStandardMaterial({
- color:0x8bd5ed,metalness:.35,roughness:.25
-});
+const windowMat=new THREE.MeshStandardMaterial({color:0x8bd5ed,metalness:.35,roughness:.25});
 
 function addBox(x,y,z,w,h,d,material,group=scene){
  const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);
@@ -316,17 +287,10 @@ function createBuilding(x,z){
  const h=12+Math.random()*48;
  const buildingMat=mat(buildingColors[Math.floor(Math.random()*buildingColors.length)]);
  addBox(x,h/2,z,w,h,d,buildingMat);
-
- solidObjects.push({
-  type:"building",
-  minX:x-w/2-1,maxX:x+w/2+1,
-  minZ:z-d/2-1,maxZ:z+d/2+1
- });
-
+ solidObjects.push({type:"building",minX:x-w/2-1,maxX:x+w/2+1,minZ:z-d/2-1,maxZ:z+d/2+1});
  const floors=Math.max(2,Math.floor(h/4));
  const columns=Math.max(2,Math.floor(w/3));
  const sideColumns=Math.max(2,Math.floor(d/3));
-
  for(let floor=1;floor<floors;floor++){
   const wy=floor*3.4;
   for(let col=0;col<columns;col++){
@@ -361,9 +325,7 @@ for(let x=-450;x<=450;x+=36){
  }
 }
 
-const allWindows=new THREE.InstancedMesh(
- new THREE.BoxGeometry(1,1,1),windowMat,windowMatrices.length
-);
+const allWindows=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),windowMat,windowMatrices.length);
 for(let i=0;i<windowMatrices.length;i++)allWindows.setMatrixAt(i,windowMatrices[i]);
 allWindows.instanceMatrix.needsUpdate=true;
 allWindows.frustumCulled=true;
@@ -373,34 +335,25 @@ scene.add(allWindows);
 function createTree(x,z){
  const tree=new THREE.Group();
  tree.position.set(x,0,z);
- const trunk=new THREE.Mesh(
-  new THREE.CylinderGeometry(.25,.4,3,7),mat(0x62452c)
- );
+ const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.25,.4,3,7),mat(0x62452c));
  trunk.position.y=1.5;
  tree.add(trunk);
- const leaves=new THREE.Mesh(
-  new THREE.SphereGeometry(2.1,8,7),mat(0x236b3d)
- );
+ const leaves=new THREE.Mesh(new THREE.SphereGeometry(2.1,8,7),mat(0x236b3d));
  leaves.position.y=4;
  tree.add(leaves);
  scene.add(tree);
  solidObjects.push({type:"tree",x,z,radius:1.4});
 }
-
 for(let i=-420;i<=420;i+=35){
  if(Math.abs(i)<35)continue;
- createTree(i,17);
- createTree(i,-17);
- createTree(17,i);
- createTree(-17,i);
+ createTree(i,17);createTree(i,-17);
+ createTree(17,i);createTree(-17,i);
 }
 
-/* SHOP EXTERIOR */
+/* SHOP */
 const shopWallMat=mat(0xc5b69d);
 const shopTrimMat=mat(0x263d50);
-const shopGlassMat=new THREE.MeshStandardMaterial({
- color:0x66c9e8,metalness:.35,roughness:.2,transparent:true,opacity:.65
-});
+const shopGlassMat=new THREE.MeshStandardMaterial({color:0x66c9e8,metalness:.35,roughness:.2,transparent:true,opacity:.65});
 
 function addSolidRect(minX,maxX,minZ,maxZ){
  solidObjects.push({type:"building",minX,maxX,minZ,maxZ});
@@ -418,8 +371,7 @@ function makeShopSign(){
  ctx.textAlign="center";ctx.textBaseline="middle";
  ctx.fillText("GiB MARKET",256,65);
  const texture=new THREE.CanvasTexture(canvas);
- const material=new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide});
- return new THREE.Mesh(new THREE.PlaneGeometry(8,2),material);
+ return new THREE.Mesh(new THREE.PlaneGeometry(8,2),new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide}));
 }
 function createShop(){
  const x=shopX,z=shopZ;
@@ -444,38 +396,27 @@ function createShop(){
 }
 createShop();
 
-/* VEHICLE GARAGE */
+/* GARAGE */
 const garageWallMat=mat(0x526778);
 const garageTrimMat=mat(0x172d40);
 const garageFloorMat=mat(0x747d84);
-const garageGlassMat=new THREE.MeshStandardMaterial({
- color:0x42caff,metalness:.3,roughness:.2,transparent:true,opacity:.55
-});
+const garageGlassMat=new THREE.MeshStandardMaterial({color:0x42caff,metalness:.3,roughness:.2,transparent:true,opacity:.55});
 
 function garageWall(x,y,z,w,h,d,material=garageWallMat){
  addBox(x,y,z,w,h,d,material);
  addSolidRect(x-w/2-.2,x+w/2+.2,z-d/2-.2,z+d/2+.2);
 }
-
 function createGarageSign(){
  const canvas=document.createElement("canvas");
- canvas.width=512;
- canvas.height=128;
+ canvas.width=512;canvas.height=128;
  const ctx=canvas.getContext("2d");
- ctx.fillStyle="#09243b";
- ctx.fillRect(0,0,512,128);
- ctx.fillStyle="#42caff";
- ctx.font="bold 62px Arial";
- ctx.textAlign="center";
- ctx.textBaseline="middle";
+ ctx.fillStyle="#09243b";ctx.fillRect(0,0,512,128);
+ ctx.fillStyle="#42caff";ctx.font="bold 62px Arial";
+ ctx.textAlign="center";ctx.textBaseline="middle";
  ctx.fillText("GiB GARAGE",256,65);
  const texture=new THREE.CanvasTexture(canvas);
- return new THREE.Mesh(
-  new THREE.PlaneGeometry(10,2.4),
-  new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide})
- );
+ return new THREE.Mesh(new THREE.PlaneGeometry(10,2.4),new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide}));
 }
-
 function createGarage(){
  const x=garageX,z=garageZ;
  addBox(x,.13,z,24,.26,20,garageFloorMat);
@@ -490,19 +431,13 @@ function createGarage(){
  scene.add(sign);
  addBox(x-11.35,4,z,.08,5,12,garageGlassMat);
  addBox(x+11.35,4,z,.08,5,12,garageGlassMat);
- const lightMaterial=new THREE.MeshStandardMaterial({
-  color:0xbceaff,emissive:0x42caff,emissiveIntensity:.8
- });
- for(const offset of [-6,0,6]){
-  addBox(x+offset,7.85,z,2,.1,.7,lightMaterial);
- }
+ const lightMaterial=new THREE.MeshStandardMaterial({color:0xbceaff,emissive:0x42caff,emissiveIntensity:.8});
+ for(const offset of [-6,0,6])addBox(x+offset,7.85,z,2,.1,.7,lightMaterial);
  const garageLight=new THREE.PointLight(0x8bdcff,22,35);
  garageLight.position.set(x,6,z);
  scene.add(garageLight);
  const lineMat=mat(0x42caff);
- for(const offset of [-7,0,7]){
-  addBox(x+offset,.29,z-2,.12,.025,11,lineMat);
- }
+ for(const offset of [-7,0,7])addBox(x+offset,.29,z-2,.12,.025,11,lineMat);
 }
 createGarage();
 
@@ -515,9 +450,7 @@ const interiorFloorMat=mat(0x777f85);
 const interiorWallMat=mat(0xd8d1c4);
 const shelfMat=mat(0x65452f);
 const counterMat=mat(0x4b3428);
-const interiorLightMat=new THREE.MeshStandardMaterial({
- color:0xffe6a8,emissive:0xffc45c,emissiveIntensity:.7
-});
+const interiorLightMat=new THREE.MeshStandardMaterial({color:0xffe6a8,emissive:0xffc45c,emissiveIntensity:.7});
 
 function createInterior(){
  addBox(0,.12,0,15,.24,15,interiorFloorMat,interiorGroup);
@@ -531,7 +464,6 @@ function createInterior(){
  addBox(0,1.1,-1.5,7,1.1,1.2,counterMat,interiorGroup);
  addBox(0,1.72,-1.5,7.1,.12,1.3,shopTrimMat,interiorGroup);
  addSolidRect(interiorX-3.8,interiorX+3.8,interiorZ-2.3,interiorZ-.7);
-
  for(let i=0;i<3;i++){
   const z=2+i*1.7;
   addBox(-5,2.2,z,1.2,3.8,.5,shelfMat,interiorGroup);
@@ -553,8 +485,7 @@ function createInterior(){
   const side=i%2===0?-5:5;
   const row=Math.floor(i/2)%3;
   const level=Math.floor(i/6);
-  addBox(side,1.45+level*1.15,2+row*1.7,.45,.45,.4,
-   mat(productColors[i%productColors.length]),interiorGroup);
+  addBox(side,1.45+level*1.15,2+row*1.7,.45,.45,.4,mat(productColors[i%productColors.length]),interiorGroup);
  }
  for(const x of [-4,0,4])addBox(x,7.75,0,1.5,.08,1.5,interiorLightMat,interiorGroup);
  const light=new THREE.PointLight(0xffdca0,35,22);
@@ -576,9 +507,7 @@ function createCharacter(color=0x20aaff){
  head.position.y=2.05;
  group.add(head);
  const legs=[];
- for(const side of [-1,1]){
-  legs.push(addBox(side*.2,.45,0,.27,.85,.3,mat(0x172b48),group));
- }
+ for(const side of [-1,1])legs.push(addBox(side*.2,.45,0,.27,.85,.3,mat(0x172b48),group));
  group.userData.legs=legs;
  scene.add(group);
  return group;
@@ -587,13 +516,9 @@ const player=createCharacter();
 player.position.set(0,0,20);
 player.rotation.y=Math.PI;
 
-/* SHARED PEDESTRIANS - BUILD 1.5 */
+/* PEDESTRIANS */
 const pedestrians=[];
-const pedestrianClothes=[
- 0x2878c8,0xb83e46,0x39845e,0x7549a8,
- 0xd18b32,0x303844,0xeeeeee,0x9b6545,
- 0x35a6a6,0x9c477b
-];
+const pedestrianClothes=[0x2878c8,0xb83e46,0x39845e,0x7549a8,0xd18b32,0x303844,0xeeeeee,0x9b6545,0x35a6a6,0x9c477b];
 const pedestrianPants=[0x202b3a,0x343434,0x536071,0x29243b];
 const pedestrianSkin=[0xe2b99b,0x9b6545,0x70452f,0xc88d65];
 
@@ -604,7 +529,6 @@ function seededValue(seed){
 
 function createPedestrian(id){
  const person=new THREE.Group();
-
  const shirt=mat(pedestrianClothes[id%pedestrianClothes.length]);
  const trousers=mat(pedestrianPants[id%pedestrianPants.length]);
  const skin=mat(pedestrianSkin[id%pedestrianSkin.length]);
@@ -613,7 +537,6 @@ function createPedestrian(id){
  const body=new THREE.Mesh(new THREE.BoxGeometry(.48,.72,.28),shirt);
  body.position.y=1.15;
  person.add(body);
-
  const head=new THREE.Mesh(new THREE.SphereGeometry(.19,12,10),skin);
  head.position.y=1.72;
  person.add(head);
@@ -621,7 +544,6 @@ function createPedestrian(id){
  const leftArm=new THREE.Mesh(new THREE.BoxGeometry(.14,.58,.16),shirt);
  leftArm.position.set(-.31,1.15,0);
  person.add(leftArm);
-
  const rightArm=new THREE.Mesh(new THREE.BoxGeometry(.14,.58,.16),shirt);
  rightArm.position.set(.31,1.15,0);
  person.add(rightArm);
@@ -629,7 +551,6 @@ function createPedestrian(id){
  const leftLeg=new THREE.Mesh(new THREE.BoxGeometry(.18,.62,.2),trousers);
  leftLeg.position.set(-.12,.48,0);
  person.add(leftLeg);
-
  const rightLeg=new THREE.Mesh(new THREE.BoxGeometry(.18,.62,.2),trousers);
  rightLeg.position.set(.12,.48,0);
  person.add(rightLeg);
@@ -637,15 +558,11 @@ function createPedestrian(id){
  const leftShoe=new THREE.Mesh(new THREE.BoxGeometry(.2,.12,.34),shoe);
  leftShoe.position.set(-.12,.13,-.04);
  person.add(leftShoe);
-
  const rightShoe=new THREE.Mesh(new THREE.BoxGeometry(.2,.12,.34),shoe);
  rightShoe.position.set(.12,.13,-.04);
  person.add(rightShoe);
 
- person.userData={
-  leftArm,rightArm,leftLeg,rightLeg
- };
-
+ person.userData={leftArm,rightArm,leftLeg,rightLeg};
  scene.add(person);
  return person;
 }
@@ -653,37 +570,77 @@ function createPedestrian(id){
 function createSharedPedestrians(){
  const peoplePerSide=12;
  let id=0;
-
  for(let side=0;side<4;side++){
   for(let i=0;i<peoplePerSide;i++){
    const person=createPedestrian(id);
-
    pedestrians.push({
-    person,
-    id,
-    side,
+    person,id,side,
     offset:i*(940/peoplePerSide)+seededValue(id+100)*15,
     speed:1.15+seededValue(id+200)*1.1,
-    phase:seededValue(id+300)*Math.PI*2
+    phase:seededValue(id+300)*Math.PI*2,
+    downUntil:0,
+    downStart:0,
+    downX:0,
+    downZ:0,
+    downRotation:0,
+    lastKnock:0
    });
-
    id++;
   }
  }
 }
 
+function knockPedestrian(npc,vehicle){
+ const now=performance.now();
+ if(now<npc.lastKnock+4500||npc.downUntil>now)return;
+
+ npc.lastKnock=now;
+ npc.downStart=now;
+ npc.downUntil=now+2200;
+ npc.downX=npc.person.position.x;
+ npc.downZ=npc.person.position.z;
+ npc.downRotation=vehicle.position.x<npc.downX?1:-1;
+ npc.person.position.y=0;
+}
+
 function updateSharedPedestrians(){
  const time=Date.now()/1000;
- const start=-470;
- const end=470;
- const length=end-start;
+ const now=performance.now();
+ const start=-470,end=470,length=end-start;
 
  for(const npc of pedestrians){
+  const person=npc.person;
+
+  if(npc.downUntil>now){
+   const elapsed=(now-npc.downStart)/1000;
+   const fallProgress=Math.min(1,elapsed/.22);
+   person.position.x=npc.downX;
+   person.position.z=npc.downZ;
+   person.position.y=0;
+   person.rotation.z=npc.downRotation*fallProgress*1.48;
+   person.rotation.x=.12;
+   person.userData.leftArm.rotation.x=-.5;
+   person.userData.rightArm.rotation.x=.5;
+   person.userData.leftLeg.rotation.x=.4;
+   person.userData.rightLeg.rotation.x=-.4;
+   continue;
+  }
+
+  if(npc.downStart>0){
+   const recovery=Math.min(1,(now-npc.downUntil)/650);
+   person.position.x=npc.downX;
+   person.position.z=npc.downZ;
+   person.position.y=0;
+   person.rotation.z=npc.downRotation*1.48*(1-recovery);
+   person.rotation.x=0;
+   if(recovery<1)continue;
+   npc.downStart=0;
+   person.rotation.z=0;
+   person.rotation.x=0;
+  }
+
   const distance=(time*npc.speed+npc.offset)%(length*2);
-
-  let coordinate;
-  let direction;
-
+  let coordinate,direction;
   if(distance<length){
    coordinate=start+distance;
    direction=1;
@@ -691,8 +648,6 @@ function updateSharedPedestrians(){
    coordinate=end-(distance-length);
    direction=-1;
   }
-
-  const person=npc.person;
 
   if(npc.side===0){
    person.position.set(coordinate,0,-13.2);
@@ -715,7 +670,6 @@ function updateSharedPedestrians(){
   person.userData.rightArm.rotation.x=walk*.7;
  }
 }
-
 createSharedPedestrians();
 
 /* VEHICLE DIMENSIONS */
@@ -732,7 +686,6 @@ function createCar(color=0xd52e36){
  const car=new THREE.Group();
  const bodyMat=mat(color,.35,.25);
  const glassMat=new THREE.MeshStandardMaterial({color:0x193b50,metalness:.55,roughness:.2});
-
  addBox(0,.85,0,2.2,.75,4.2,bodyMat,car);
  addBox(0,1.48,-.25,1.75,.8,2.2,glassMat,car);
  for(const side of [-1,1]){
@@ -767,54 +720,41 @@ function createMotorcycle(color=0x20aaff){
  const seat=mat(0x242329);
  const chrome=mat(0xb8c5ce,.25,.8);
  const wheels=[];
-
  for(const z of [-1.05,1.05]){
   const wheel=new THREE.Mesh(new THREE.TorusGeometry(.43,.12,10,20),rubber);
   wheel.rotation.y=Math.PI/2;
   wheel.position.set(0,.48,z);
   bike.add(wheel);
   wheels.push(wheel);
-
   const hub=new THREE.Mesh(new THREE.CylinderGeometry(.12,.12,.22,12),chrome);
   hub.rotation.z=Math.PI/2;
   hub.position.set(0,.48,z);
   bike.add(hub);
  }
-
  addBox(0,.85,0,.32,.38,.85,metal,bike);
  addBox(0,1.02,-.08,.65,.3,.85,body,bike);
  addBox(0,1.28,.25,.58,.18,.72,seat,bike);
-
  const tank=new THREE.Mesh(new THREE.SphereGeometry(.42,12,10),body);
  tank.scale.set(.72,.65,1.05);
  tank.position.set(0,1.35,-.25);
  bike.add(tank);
-
  for(const x of [-.16,.16]){
   const fork=new THREE.Mesh(new THREE.CylinderGeometry(.045,.055,.9,8),chrome);
   fork.position.set(x,.95,-.85);
   fork.rotation.x=-.15;
   bike.add(fork);
  }
-
  addBox(0,1.62,-.92,.85,.07,.09,metal,bike);
  addBox(0,1.58,-.92,.18,.13,.12,body,bike);
-
- const headlight=new THREE.Mesh(
-  new THREE.SphereGeometry(.17,12,10),
-  new THREE.MeshStandardMaterial({color:0xfff1bb,emissive:0xffd36a,emissiveIntensity:.8})
- );
+ const headlight=new THREE.Mesh(new THREE.SphereGeometry(.17,12,10),new THREE.MeshStandardMaterial({color:0xfff1bb,emissive:0xffd36a,emissiveIntensity:.8}));
  headlight.scale.set(1,.8,.5);
  headlight.position.set(0,1.35,-1.05);
  bike.add(headlight);
-
  addBox(0,1.05,1.08,.25,.12,.08,mat(0xff2222),bike);
-
  const exhaust=new THREE.Mesh(new THREE.CylinderGeometry(.09,.12,.9,10),chrome);
  exhaust.rotation.x=Math.PI/2;
  exhaust.position.set(.28,.72,.35);
  bike.add(exhaust);
-
  bike.userData.wheels=wheels;
  bike.userData.speed=0;
  bike.userData.occupied=false;
@@ -824,8 +764,7 @@ function createMotorcycle(color=0x20aaff){
  return bike;
 }
 
-/* PARKED CARS */
-/* FIX: use the cars array declared near the top of the script */
+/* PARKED VEHICLES */
 const carColors=[0xd52e36,0x1677c8,0xe5e5e5,0x20252d,0xe5b52e,0x23845c,0x8b5ac2];
 for(let i=0;i<12;i++){
  const car=createCar(carColors[i%carColors.length]);
@@ -841,22 +780,19 @@ for(let i=0;i<8;i++){
  cars.push(car);
 }
 
-/* PARKED MOTORCYCLES */
-/* FIX: use the motorcycles array declared near the top */
 const bikeColors=[0x20aaff,0xe52f3c,0x222831,0xf2c230,0x38a66a,0xb05bd5];
 for(let i=0;i<14;i++){
  const bike=createMotorcycle(bikeColors[i%bikeColors.length]);
  const side=i%2===0?1:-1;
- if(i<7){
-  bike.position.set(-75+i*22,0,side*10);
- }else{
+ if(i<7)bike.position.set(-75+i*22,0,side*10);
+ else{
   bike.position.set(side*10,0,-75+(i-7)*22);
   bike.rotation.y=Math.PI/2;
  }
  motorcycles.push(bike);
 }
 
-/* VEHICLE COLLECTION */
+/* VEHICLE COLLECTIONS */
 function allLocalVehicles(){return [...cars,...motorcycles]}
 function allRemoteVehicles(){return Object.values(remoteCars).filter(v=>v&&v.visible)}
 function allVehicles(){return [...allLocalVehicles(),...allRemoteVehicles()]}
@@ -877,19 +813,17 @@ function collides(x,z,radius=.85){
  return false;
 }
 
-/* OBB VEHICLE COLLISION */
+/* VEHICLE COLLISION */
 function vehicleOverlaps(x,z,rotation,vehicle,extra=.04){
  if(!vehicle||!vehicle.visible)return false;
  const halfWidth=vehicle.userData.halfWidth||1.1;
  const halfLength=vehicle.userData.halfLength||2.1;
- const dx=x-vehicle.position.x;
- const dz=z-vehicle.position.z;
+ const dx=x-vehicle.position.x,dz=z-vehicle.position.z;
  const aX=Math.cos(rotation),aZ=-Math.sin(rotation);
  const aLX=Math.sin(rotation),aLZ=Math.cos(rotation);
  const bX=Math.cos(vehicle.rotation.y),bZ=-Math.sin(vehicle.rotation.y);
  const bLX=Math.sin(vehicle.rotation.y),bLZ=Math.cos(vehicle.rotation.y);
  const axes=[[aX,aZ],[aLX,aLZ],[bX,bZ],[bLX,bLZ]];
-
  for(const [ax,az] of axes){
   const distance=Math.abs(dx*ax+dz*az);
   const radiusA=1.1*Math.abs(aX*ax+aZ*az)+2.1*Math.abs(aLX*ax+aLZ*az);
@@ -899,13 +833,11 @@ function vehicleOverlaps(x,z,rotation,vehicle,extra=.04){
  return true;
 }
 
-/* PLAYER COLLISION */
 function playerBlocked(x,z,radius=.55,ignoreVehicle=null){
  if(collides(x,z,radius))return true;
  for(const vehicle of allVehicles()){
   if(!vehicle||!vehicle.visible||vehicle===ignoreVehicle)continue;
-  const dx=x-vehicle.position.x;
-  const dz=z-vehicle.position.z;
+  const dx=x-vehicle.position.x,dz=z-vehicle.position.z;
   const angle=vehicle.rotation.y;
   const localX=Math.cos(angle)*dx-Math.sin(angle)*dz;
   const localZ=Math.sin(angle)*dx+Math.cos(angle)*dz;
@@ -913,14 +845,13 @@ function playerBlocked(x,z,radius=.55,ignoreVehicle=null){
   const hl=vehicle.userData.halfLength||2.1;
   const closestX=Math.max(-hw,Math.min(localX,hw));
   const closestZ=Math.max(-hl,Math.min(localZ,hl));
-  const ox=localX-closestX;
-  const oz=localZ-closestZ;
+  const ox=localX-closestX,oz=localZ-closestZ;
   if(ox*ox+oz*oz<radius*radius)return true;
  }
  return false;
 }
 
-/* IMPACT FEEDBACK */
+/* IMPACT */
 function registerImpact(power=1){
  if(impactMessageCooldown>0)return;
  impactShake=Math.max(impactShake,.12+power*.18);
@@ -928,7 +859,6 @@ function registerImpact(power=1){
  impactMessageCooldown=.8;
 }
 
-/* CHECK IF PARKED VEHICLE HAS ROOM */
 function parkedVehicleBlocked(vehicle,x,z){
  const radius=vehicleRadius(vehicle);
  if(collides(x,z,radius))return true;
@@ -939,7 +869,6 @@ function parkedVehicleBlocked(vehicle,x,z){
  return false;
 }
 
-/* PUSH PARKED VEHICLE */
 function pushParkedVehicle(parked,moving,movingX,movingZ,dirX,dirZ){
  if(parked.userData.occupied)return false;
  let length=Math.hypot(dirX,dirZ);
@@ -951,16 +880,12 @@ function pushParkedVehicle(parked,moving,movingX,movingZ,dirX,dirZ){
  const nx=dirX/length,nz=dirZ/length;
  const speedFactor=Math.min(1,Math.abs(carSpeed)/24);
  const extraPush=.08+speedFactor*.45;
-
  for(let distance=.12;distance<=5;distance+=.12){
   const px=parked.position.x+nx*(distance+extraPush);
   const pz=parked.position.z+nz*(distance+extraPush);
   if(parkedVehicleBlocked(parked,px,pz))continue;
   if(vehicleOverlaps(movingX,movingZ,moving.rotation.y,{
-   visible:true,
-   position:{x:px,z:pz},
-   rotation:parked.rotation,
-   userData:parked.userData
+   visible:true,position:{x:px,z:pz},rotation:parked.rotation,userData:parked.userData
   }))continue;
   parked.position.x=px;
   parked.position.z=pz;
@@ -970,41 +895,31 @@ function pushParkedVehicle(parked,moving,movingX,movingZ,dirX,dirZ){
  return false;
 }
 
-/* MOVE VEHICLE IN SMALL STEPS */
 function tryMoveVehicle(moving,newX,newZ){
- const oldX=moving.position.x;
- const oldZ=moving.position.z;
+ const oldX=moving.position.x,oldZ=moving.position.z;
  const dx=newX-oldX,dz=newZ-oldZ;
  const distance=Math.hypot(dx,dz);
  const steps=Math.max(1,Math.ceil(distance/.14));
-
  for(let i=1;i<=steps;i++){
   const t=i/steps;
-  const testX=oldX+dx*t;
-  const testZ=oldZ+dz*t;
-
+  const testX=oldX+dx*t,testZ=oldZ+dz*t;
   if(collides(testX,testZ,vehicleRadius(moving))){
    registerImpact(1);
    return false;
   }
-
   for(const other of allLocalVehicles()){
    if(other===moving)continue;
    if(!vehicleOverlaps(testX,testZ,moving.rotation.y,other))continue;
-
    if(moving.userData.vehicleType==="motorcycle"){
     registerImpact(1);
     return false;
    }
-
-   const pushX=other.position.x-testX;
-   const pushZ=other.position.z-testZ;
+   const pushX=other.position.x-testX,pushZ=other.position.z-testZ;
    if(!pushParkedVehicle(other,moving,testX,testZ,pushX,pushZ)){
     registerImpact(1);
     return false;
    }
   }
-
   for(const other of allRemoteVehicles()){
    if(vehicleOverlaps(testX,testZ,moving.rotation.y,other)){
     registerImpact(1);
@@ -1017,10 +932,31 @@ function tryMoveVehicle(moving,newX,newZ){
  return true;
 }
 
-/* GARAGE FUNCTIONS */
+/* NEW: CAR AND PEDESTRIAN COLLISIONS */
+function detectPedestrianCollisions(){
+ const now=performance.now();
+ const movingCars=allVehicles().filter(vehicle=>
+  vehicle&&vehicle.visible&&
+  vehicle.userData.vehicleType==="car"&&
+  Math.abs(vehicle.userData.speed||0)>3
+ );
+
+ for(const vehicle of movingCars){
+  for(const npc of pedestrians){
+   if(npc.downUntil>now||now<npc.lastKnock+4500)continue;
+   const dx=vehicle.position.x-npc.person.position.x;
+   const dz=vehicle.position.z-npc.person.position.z;
+   const distance=Math.hypot(dx,dz);
+   if(distance<2.25){
+    knockPedestrian(npc,vehicle);
+   }
+  }
+ }
+}
+
+/* GARAGE */
 function openGarage(){
- if(garageOpen||isDriving||isInsideBuilding)return;
- if(!nearbyGarage)return;
+ if(garageOpen||isDriving||isInsideBuilding||!nearbyGarage)return;
  garageOpen=true;
  garagePanel.style.display="block";
  interaction.style.display="none";
@@ -1093,15 +1029,14 @@ window.addEventListener("keydown",e=>{
 });
 window.addEventListener("keyup",e=>{keys[e.key.toLowerCase()]=false});
 
-/* MOUSE CAMERA */
+/* CAMERA INPUT */
 renderer.domElement.addEventListener("mousedown",e=>{
  mouseDown=true;lastMouseX=e.clientX;lastMouseY=e.clientY;
 });
 window.addEventListener("mouseup",()=>{mouseDown=false});
 window.addEventListener("mousemove",e=>{
  if(!mouseDown||garageOpen)return;
- const dx=e.clientX-lastMouseX;
- const dy=e.clientY-lastMouseY;
+ const dx=e.clientX-lastMouseX,dy=e.clientY-lastMouseY;
  cameraYaw-=dx*.005;
  cameraPitch=Math.max(.05,Math.min(1.05,cameraPitch+dy*.003));
  if(!isDriving&&!isInsideBuilding)player.rotation.y=cameraYaw+Math.PI;
@@ -1113,16 +1048,14 @@ renderer.domElement.addEventListener("wheel",e=>{
   Math.max(4,Math.min(22,cameraDistance+e.deltaY*.01));
 },{passive:true});
 
-/* NEARBY SHOP */
+/* NEARBY PLACES */
 function findNearbyBuilding(){
  if(isInsideBuilding||isDriving)return false;
- const distance=Math.hypot(player.position.x-shopX,player.position.z-(shopZ-8.5));
- return distance<5.5;
+ return Math.hypot(player.position.x-shopX,player.position.z-(shopZ-8.5))<5.5;
 }
 function findNearbyGarage(){
  if(isInsideBuilding||isDriving)return false;
- const distance=Math.hypot(player.position.x-garageX,player.position.z-(garageZ-11));
- return distance<8;
+ return Math.hypot(player.position.x-garageX,player.position.z-(garageZ-11))<8;
 }
 
 function enterBuilding(){
@@ -1147,11 +1080,9 @@ function exitBuilding(){
  updateMode();
 }
 
-/* FIND NEARBY VEHICLE */
 function findNearbyCar(){
  if(isInsideBuilding)return null;
- let best=null;
- let bestDistance=5.5;
+ let best=null,bestDistance=5.5;
  for(const vehicle of allLocalVehicles()){
   if(vehicle.userData.occupied)continue;
   const dx=player.position.x-vehicle.position.x;
@@ -1162,7 +1093,6 @@ function findNearbyCar(){
  return best;
 }
 
-/* ENTER VEHICLE */
 function enterCar(){
  if(isDriving||isInsideBuilding||!nearbyCar)return;
  currentCar=nearbyCar;
@@ -1173,20 +1103,17 @@ function enterCar(){
  carSpeed=0;
  cameraYaw=0;cameraPitch=.28;
  cameraDistance=currentCar.userData.vehicleType==="motorcycle"?7:10;
- showMessage(currentCar.userData.vehicleType==="motorcycle"?
-  "You got on the motorcycle!":"You entered the car!");
+ showMessage(currentCar.userData.vehicleType==="motorcycle"?"You got on the motorcycle!":"You entered the car!");
  updateMode();
 }
-
-/* EXIT VEHICLE */
 function exitCar(){
  if(!isDriving||!currentCar)return;
  const side=new THREE.Vector3(currentCar.userData.vehicleType==="motorcycle"?1.5:2,0,0);
  side.applyAxisAngle(new THREE.Vector3(0,1,0),currentCar.rotation.y);
- const exitX=currentCar.position.x+side.x;
- const exitZ=currentCar.position.z+side.z;
+ const exitX=currentCar.position.x+side.x,exitZ=currentCar.position.z+side.z;
  if(playerBlocked(exitX,exitZ,.55,currentCar)){
-  showMessage("There is no room to get off here.");return;
+  showMessage("There is no room to get off here.");
+  return;
  }
  player.position.set(exitX,0,exitZ);
  player.visible=true;
@@ -1199,9 +1126,7 @@ function exitCar(){
 }
 function updateMode(){
  let mode="MODE: WALKING";
- if(isDriving&&currentCar){
-  mode=currentCar.userData.vehicleType==="motorcycle"?"MODE: MOTORCYCLE":"MODE: DRIVING";
- }
+ if(isDriving&&currentCar)mode=currentCar.userData.vehicleType==="motorcycle"?"MODE: MOTORCYCLE":"MODE: DRIVING";
  if(isInsideBuilding)mode="MODE: INSIDE SHOP";
  document.getElementById("mode").textContent=mode;
 }
@@ -1227,10 +1152,8 @@ function movePlayer(delta){
  const dx=-Math.sin(cameraYaw)*forward*speed*delta;
  const dz=-Math.cos(cameraYaw)*forward*speed*delta;
  const movementRadius=isInsideBuilding?0.38:0.55;
-
  if(forward!==0){
-  const nx=player.position.x+dx;
-  const nz=player.position.z+dz;
+  const nx=player.position.x+dx,nz=player.position.z+dz;
   let hitObstacle=false;
   if(!playerBlocked(nx,player.position.z,movementRadius))player.position.x=nx;
   else hitObstacle=true;
@@ -1238,7 +1161,6 @@ function movePlayer(delta){
   else hitObstacle=true;
   if(hitObstacle)registerImpact(.5);
  }
-
  if(keys[" "]&&!isJumping){playerYVelocity=7;isJumping=true}
  if(isJumping){
   playerYVelocity-=18*delta;
@@ -1256,7 +1178,7 @@ function movePlayer(delta){
  }
 }
 
-/* DRIVING CARS AND MOTORCYCLES */
+/* DRIVING */
 function driveCar(delta){
  if(!currentCar)return;
  const isBike=currentCar.userData.vehicleType==="motorcycle";
@@ -1265,11 +1187,9 @@ function driveCar(delta){
  if(keys.s||keys.arrowdown)acceleration=-(isBike?10:13);
  carSpeed+=acceleration*delta;
  if(keys[" "])carSpeed*=Math.pow(.05,delta);
- const maxForward=isBike?25:32;
- const maxReverse=isBike?7:9;
+ const maxForward=isBike?25:32,maxReverse=isBike?7:9;
  carSpeed=Math.max(-maxReverse,Math.min(maxForward,carSpeed));
  const steering=(keys.a||keys.arrowleft?1:0)+(keys.d||keys.arrowright?-1:0);
-
  if(Math.abs(carSpeed)>.4){
   const previousRotation=currentCar.rotation.y;
   const steeringPower=isBike?2.3:1.8;
@@ -1284,7 +1204,6 @@ function driveCar(delta){
    }
   }
  }
-
  const forward=new THREE.Vector3(-Math.sin(currentCar.rotation.y),0,-Math.cos(currentCar.rotation.y));
  const nx=currentCar.position.x+forward.x*carSpeed*delta;
  const nz=currentCar.position.z+forward.z*carSpeed*delta;
@@ -1302,17 +1221,9 @@ function updateCamera(delta){
  const target=isDriving&&currentCar?currentCar.position:player.position;
  if(isDriving&&currentCar){
   cameraForward.set(-Math.sin(currentCar.rotation.y),0,-Math.cos(currentCar.rotation.y));
-  cameraTarget.set(
-   target.x+cameraForward.x*2,
-   target.y+(currentCar.userData.vehicleType==="motorcycle"?1.1:1.3),
-   target.z+cameraForward.z*2
-  );
+  cameraTarget.set(target.x+cameraForward.x*2,target.y+(currentCar.userData.vehicleType==="motorcycle"?1.1:1.3),target.z+cameraForward.z*2);
   const orbitAngle=currentCar.rotation.y+cameraYaw;
-  cameraOffset.set(
-   Math.sin(orbitAngle)*cameraDistance,
-   (currentCar.userData.vehicleType==="motorcycle"?1.8:2.5)+cameraPitch*7,
-   Math.cos(orbitAngle)*cameraDistance
-  );
+  cameraOffset.set(Math.sin(orbitAngle)*cameraDistance,(currentCar.userData.vehicleType==="motorcycle"?1.8:2.5)+cameraPitch*7,Math.cos(orbitAngle)*cameraDistance);
  }else if(isInsideBuilding){
   cameraTarget.set(target.x,target.y+1.4,target.z);
   cameraOffset.set(Math.sin(cameraYaw)*cameraDistance,3.2,Math.cos(cameraYaw)*cameraDistance);
@@ -1333,7 +1244,6 @@ function updateCamera(delta){
 
 /* MULTIPLAYER */
 function cityPlayersPath(){return `cities/${currentCity}/players`}
-
 function makeRemoteCharacter(uid){
  const colors=[0xff9e35,0x39d6a1,0xc47bff,0xff668b,0xe5e5e5];
  const avatar=createCharacter(colors[uid.length%colors.length]);
@@ -1342,9 +1252,7 @@ function makeRemoteCharacter(uid){
 }
 function makeRemoteCar(uid,type="car"){
  const colors=[0x1e9bd7,0xe2a52a,0x8a55c7,0x43a878];
- const vehicle=type==="motorcycle"?
-  createMotorcycle(colors[uid.length%colors.length]):
-  createCar(colors[uid.length%colors.length]);
+ const vehicle=type==="motorcycle"?createMotorcycle(colors[uid.length%colors.length]):createCar(colors[uid.length%colors.length]);
  vehicle.userData.remote=true;
  return vehicle;
 }
@@ -1353,7 +1261,6 @@ function clearRemoteObjects(){
  for(const vehicle of Object.values(remoteCars))scene.remove(vehicle);
  remoteAvatars={};remoteCars={};
 }
-
 function listenToCity(){
  if(unsubscribePlayers){unsubscribePlayers();unsubscribePlayers=null}
  clearRemoteObjects();
@@ -1383,6 +1290,7 @@ function listenToCity(){
     remoteVehicle.visible=true;
     remoteVehicle.position.set(p.vehicle.x||0,0,p.vehicle.z||0);
     remoteVehicle.rotation.y=p.vehicle.rotation||0;
+    remoteVehicle.userData.speed=Number(p.vehicle.speed)||0;
    }else{
     avatar.visible=true;
     avatar.position.set(p.x||0,0,p.z||0);
@@ -1417,7 +1325,8 @@ async function publishPosition(){
    type:currentCar.userData.vehicleType,
    x:currentCar.position.x,
    z:currentCar.position.z,
-   rotation:currentCar.rotation.y
+   rotation:currentCar.rotation.y,
+   speed:carSpeed
   }:{active:false}
  };
  try{await set(playerRef,data)}
@@ -1427,13 +1336,12 @@ async function publishPosition(){
  }
 }
 
-/* AUTHENTICATION */
+/* AUTH */
 try{await signInAnonymously(auth)}
 catch(error){
  console.error(error);
  statusText.textContent="Sign-in failed. Enable Anonymous Authentication.";
 }
-
 onAuthStateChanged(auth,async user=>{
  if(!user)return;
  myUid=user.uid;
@@ -1472,12 +1380,15 @@ citySelect.addEventListener("change",async()=>{
  if(myUid)await publishPosition();
 });
 
-/* MAIN GAME LOOP */
+/* MAIN LOOP */
 function animate(){
  requestAnimationFrame(animate);
  const delta=Math.min(clock.getDelta(),.04);
 
  updateSharedPedestrians();
+
+ /* NEW: detect cars hitting pedestrians */
+ detectPedestrianCollisions();
 
  impactMessageCooldown=Math.max(0,impactMessageCooldown-delta);
 
@@ -1501,8 +1412,7 @@ function animate(){
   interaction.textContent="Press G to open GiB Garage";
  }else if(nearbyCar){
   interaction.style.display="block";
-  interaction.textContent=nearbyCar.userData.vehicleType==="motorcycle"?
-   "Press E to ride motorcycle":"Press E to enter vehicle";
+  interaction.textContent=nearbyCar.userData.vehicleType==="motorcycle"?"Press E to ride motorcycle":"Press E to enter vehicle";
  }else if(isDriving){
   interaction.style.display="block";
   interaction.textContent="Press F to exit vehicle";
@@ -1511,8 +1421,7 @@ function animate(){
  }
 
  updateCamera(delta);
- document.getElementById("speed").textContent=
-  "Speed: "+Math.round(Math.abs(carSpeed)*3.6)+" km/h";
+ document.getElementById("speed").textContent="Speed: "+Math.round(Math.abs(carSpeed)*3.6)+" km/h";
 
  syncTimer+=delta;
  if(syncTimer>.5){
