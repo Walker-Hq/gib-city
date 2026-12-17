@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -41,7 +40,8 @@ body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial
 
 <div id="controls" class="panel">
  <b>ON FOOT</b><br>
- W A S D / arrows — Move<br>
+ W / ↑ — Forward, S / ↓ — Back<br>
+ A / ← — Turn left, D / → — Turn right<br>
  Mouse drag — Look around<br>
  Mouse wheel — Zoom<br>
  Space — Jump<br>
@@ -370,6 +370,7 @@ function createCharacter(color=0x20aaff){
 
 const player=createCharacter();
 player.position.set(0,0,20);
+player.rotation.y=Math.PI;
 
 /* VEHICLES */
 function createCar(color=0xd52e36){
@@ -506,6 +507,7 @@ window.addEventListener("mousemove",e=>{
 
  cameraYaw-=dx*.005;
  cameraPitch=Math.max(.08,Math.min(.85,cameraPitch+dy*.003));
+ if(!isDriving) player.rotation.y=cameraYaw+Math.PI;
 
  lastMouseX=e.clientX;
  lastMouseY=e.clientY;
@@ -602,52 +604,30 @@ function showMessage(text){
  },2200);
 }
 
-/* PLAYER MOVEMENT */
+/* PLAYER MOVEMENT — camera-relative forward, A/D turn */
 function movePlayer(delta){
- let forward=0;
- let sideways=0;
+ const turning=
+  (keys.a||keys.arrowleft?1:0)-
+  (keys.d||keys.arrowright?1:0);
 
- if(keys.w||keys.arrowup)forward+=1;
- if(keys.s||keys.arrowdown)forward-=1;
- if(keys.a||keys.arrowleft)sideways-=1;
- if(keys.d||keys.arrowright)sideways+=1;
+ // Turn the character and follow-camera together.
+ if(turning!==0){
+  cameraYaw+=turning*2.4*delta;
+  player.rotation.y=cameraYaw+Math.PI;
+ }
 
- const length=Math.hypot(forward,sideways);
+ // W/Up moves in the direction the camera faces; S/Down reverses.
+ const forward=(keys.w||keys.arrowup?1:0)-
+               (keys.s||keys.arrowdown?1:0);
+ const speed=keys.shift?13:7;
+ const dx=-Math.sin(cameraYaw)*forward*speed*delta;
+ const dz=-Math.cos(cameraYaw)*forward*speed*delta;
 
- if(length>0){
-  forward/=length;
-  sideways/=length;
-
-  const speed=keys.shift?13:7;
-
-  const direction=new THREE.Vector3(
-   Math.sin(cameraYaw),0,Math.cos(cameraYaw)
-  );
-
-  const right=new THREE.Vector3(
-   Math.cos(cameraYaw),0,-Math.sin(cameraYaw)
-  );
-
-  const dx=(
-   direction.x*forward+right.x*sideways
-  )*speed*delta;
-
-  const dz=(
-   direction.z*forward+right.z*sideways
-  )*speed*delta;
-
+ if(forward!==0){
   const nx=player.position.x+dx;
   const nz=player.position.z+dz;
-
-  if(!collides(nx,player.position.z)){
-   player.position.x=nx;
-  }
-
-  if(!collides(player.position.x,nz)){
-   player.position.z=nz;
-  }
-
-  player.rotation.y=Math.atan2(dx,dz);
+  if(!collides(nx,player.position.z)) player.position.x=nx;
+  if(!collides(player.position.x,nz)) player.position.z=nz;
  }
 
  if(keys[" "]&&!isJumping){
@@ -658,7 +638,6 @@ function movePlayer(delta){
  if(isJumping){
   playerYVelocity-=18*delta;
   player.position.y+=playerYVelocity*delta;
-
   if(player.position.y<=0){
    player.position.y=0;
    playerYVelocity=0;
@@ -667,9 +646,8 @@ function movePlayer(delta){
  }
 
  const legs=player.userData.legs;
-
- if(length>0){
-  const swing=Math.sin(performance.now()*.012)*.45;
+ if(forward!==0){
+  const swing=Math.sin(performance.now()*.012)*.45*Math.sign(forward);
   legs[0].rotation.x=swing;
   legs[1].rotation.x=-swing;
  }else{
