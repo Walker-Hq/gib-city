@@ -4,7 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GiB City - Build 0.4</title>
+<title>GiB City - Build 0.5</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial,sans-serif}
@@ -47,7 +47,7 @@ body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial
  Mouse wheel — Zoom<br>
  Space — Jump<br>
  Shift — Run<br>
- E — Enter nearby car<br>
+ E — Enter nearby car
  <hr style="border-color:#23445c">
  <b>DRIVING</b><br>
  W / Up — Accelerate<br>
@@ -142,7 +142,6 @@ const renderer=new THREE.WebGLRenderer({
 renderer.setSize(innerWidth,innerHeight);
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
 renderer.outputColorSpace=THREE.SRGBColorSpace;
-
 game.appendChild(renderer.domElement);
 
 scene.add(new THREE.HemisphereLight(0xc5e5ff,0x34402b,2));
@@ -205,7 +204,7 @@ for(const side of [-1,1]){
  addBox(side*14,.08,0,3,.16,1000,sidewalkMat);
 }
 
-/* BUILDINGS AND INSTANCED WINDOWS */
+/* BUILDINGS */
 const windowMatrices=[];
 const windowDummy=new THREE.Object3D();
 
@@ -427,33 +426,114 @@ for(let i=0;i<8;i++){
  cars.push(car);
 }
 
-/* COLLISION */
+/* BUILDING AND TREE COLLISION */
 function collides(x,z,radius=.85){
  for(const o of solidObjects){
   if(o.type==="tree"){
    const dx=x-o.x;
    const dz=z-o.z;
-   if(dx*dx+dz*dz<(radius+o.radius)**2)return true;
+
+   if(dx*dx+dz*dz<(radius+o.radius)**2){
+    return true;
+   }
   }else{
    const cx=Math.max(o.minX,Math.min(x,o.maxX));
    const cz=Math.max(o.minZ,Math.min(z,o.maxZ));
+
    const dx=x-cx;
    const dz=z-cz;
-   if(dx*dx+dz*dz<radius*radius)return true;
+
+   if(dx*dx+dz*dz<radius*radius){
+    return true;
+   }
   }
  }
  return false;
 }
 
-function carBlocked(x,z,ignoreCar){
- if(collides(x,z,1.7))return true;
+/* NEW: CHECK PLAYER AGAINST CAR SHAPES */
+function playerBlocked(x,z,radius=.55,ignoreCar=null){
 
- for(const other of cars){
-  if(other===ignoreCar)continue;
+ if(collides(x,z,radius)){
+  return true;
+ }
+
+ const allCars=[
+  ...cars,
+  ...Object.values(remoteCars)
+ ];
+
+ for(const car of allCars){
+
+  if(!car||!car.visible||car===ignoreCar){
+   continue;
+  }
+
+  const dx=x-car.position.x;
+  const dz=z-car.position.z;
+
+  const angle=car.rotation.y;
+
+  /* Convert player position into car-local coordinates */
+  const localX=Math.cos(angle)*dx-Math.sin(angle)*dz;
+  const localZ=Math.sin(angle)*dx+Math.cos(angle)*dz;
+
+  /* Car body dimensions */
+  const halfWidth=1.1;
+  const halfLength=2.1;
+
+  /* Find closest point on car rectangle */
+  const closestX=Math.max(
+   -halfWidth,
+   Math.min(localX,halfWidth)
+  );
+
+  const closestZ=Math.max(
+   -halfLength,
+   Math.min(localZ,halfLength)
+  );
+
+  const distanceX=localX-closestX;
+  const distanceZ=localZ-closestZ;
+
+  if(
+   distanceX*distanceX+
+   distanceZ*distanceZ<
+   radius*radius
+  ){
+   return true;
+  }
+ }
+
+ return false;
+}
+
+/* VEHICLE COLLISION */
+function carBlocked(x,z,ignoreCar){
+
+ if(collides(x,z,1.7)){
+  return true;
+ }
+
+ const allCars=[
+  ...cars,
+  ...Object.values(remoteCars)
+ ];
+
+ for(const other of allCars){
+
+  if(!other||!other.visible||other===ignoreCar){
+   continue;
+  }
+
   const dx=x-other.position.x;
   const dz=z-other.position.z;
-  if(dx*dx+dz*dz<3.3**2)return true;
+
+  if(dx*dx+dz*dz<3.8*3.8){
+   return true;
+  }
  }
+
  return false;
 }
 
@@ -546,6 +626,7 @@ function exitCar(){
  if(!isDriving||!currentCar)return;
 
  const side=new THREE.Vector3(2,0,0);
+
  side.applyAxisAngle(
   new THREE.Vector3(0,1,0),
   currentCar.rotation.y
@@ -554,7 +635,8 @@ function exitCar(){
  const exitX=currentCar.position.x+side.x;
  const exitZ=currentCar.position.z+side.z;
 
- if(collides(exitX,exitZ,.85)){
+ /* NEW: DON'T EXIT INSIDE ANOTHER CAR */
+ if(playerBlocked(exitX,exitZ,.55,currentCar)){
   showMessage("There is no room to exit here.");
   return;
  }
@@ -592,6 +674,7 @@ function showMessage(text){
 
 /* PLAYER MOVEMENT */
 function movePlayer(delta){
+
  const turning=
   (keys.a||keys.arrowleft?1:0)-
   (keys.d||keys.arrowright?1:0);
@@ -610,11 +693,24 @@ function movePlayer(delta){
  const dz=-Math.cos(cameraYaw)*forward*speed*delta;
 
  if(forward!==0){
+
   const nx=player.position.x+dx;
   const nz=player.position.z+dz;
 
-  if(!collides(nx,player.position.z))player.position.x=nx;
-  if(!collides(player.position.x,nz))player.position.z=nz;
+  /*
+   * NEW CAR COLLISION:
+   * Check X and Z separately.
+   * This allows the player to slide along a car
+   * instead of getting completely stuck against it.
+   */
+
+  if(!playerBlocked(nx,player.position.z,.55)){
+   player.position.x=nx;
+  }
+
+  if(!playerBlocked(player.position.x,nz,.55)){
+   player.position.z=nz;
+  }
  }
 
  if(keys[" "]&&!isJumping){
@@ -645,7 +741,7 @@ function movePlayer(delta){
  }
 }
 
-/* DRIVING — CORRECTED DIRECTIONS */
+/* DRIVING */
 function driveCar(delta){
  if(!currentCar)return;
 
@@ -848,7 +944,7 @@ function listenToCity(){
  });
 }
 
-/* FIREBASE POSITION — ADDED REQUIRED Y VALUE */
+/* FIREBASE POSITION */
 async function publishPosition(){
  if(!myUid)return;
 
