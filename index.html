@@ -4,16 +4,20 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GiB City - Build 1.3</title>
+<title>GiB City - Build 1.4</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial,sans-serif}
 #game{position:fixed;inset:0}
-#topbar{position:fixed;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:center;pointer-events:none}
+#topbar{position:fixed;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;pointer-events:none}
 .panel{background:#05101ddd;border:1px solid #1c4968;border-radius:12px;padding:11px 14px}
 #brand{font-size:20px;font-weight:900;letter-spacing:2px;color:#42caff}
 #status{font-size:12px;color:#9fc5df;margin-top:5px}
 #citySelect{pointer-events:auto;background:#10253a;color:white;border:1px solid #28749c;border-radius:7px;padding:8px}
+#walletPanel{pointer-events:auto;text-align:center;min-width:130px;border-color:#278b69}
+#walletTitle{font-size:10px;letter-spacing:2px;color:#8ad9b5;font-weight:bold}
+#walletBalance{font-size:22px;font-weight:900;color:#65f0a5;margin-top:3px}
+#walletNote{font-size:9px;color:#9fc5df;margin-top:3px}
 #controls{position:fixed;bottom:15px;left:15px;font-size:12px;line-height:1.8;max-height:65vh;overflow:auto}
 #interaction{position:fixed;bottom:22%;left:50%;transform:translateX(-50%);background:#071827ee;border:1px solid #42caff;border-radius:10px;padding:12px 18px;display:none;text-align:center;font-weight:bold;z-index:5}
 #message{position:fixed;top:85px;left:50%;transform:translateX(-50%);background:#09243b;border:1px solid #2383b4;padding:10px 16px;border-radius:8px;display:none;z-index:20}
@@ -40,6 +44,10 @@ body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial
 @media(max-width:600px){
  #brand{font-size:15px}
  #controls{font-size:10px}
+ #topbar{flex-wrap:wrap}
+ #walletPanel{min-width:105px;padding:8px}
+ #walletBalance{font-size:18px}
+ #walletNote{font-size:8px}
 }
 </style>
 </head>
@@ -51,6 +59,13 @@ body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial
   <div id="brand">GiB CITY</div>
   <div id="status">Loading city...</div>
  </div>
+
+ <div id="walletPanel" class="panel">
+  <div id="walletTitle">MY WALLET</div>
+  <div id="walletBalance">$0</div>
+  <div id="walletNote">PROTOTYPE BALANCE</div>
+ </div>
+
  <div class="panel">
   <select id="citySelect">
    <option value="new-york">New York City</option>
@@ -103,12 +118,12 @@ body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial
 
  <button class="garageOption" id="spawnCar">
   🚘 Spawn a car
-  <small>Four wheels · Standard city vehicle</small>
+  <small>Four wheels · Standard city vehicle · TEST GARAGE</small>
  </button>
 
  <button class="garageOption" id="spawnBike">
   🏍️ Spawn a motorcycle
-  <small>Two wheels · Motorcycle vehicle</small>
+  <small>Two wheels · Motorcycle vehicle · TEST GARAGE</small>
  </button>
 
  <button id="closeGarage">CLOSE GARAGE</button>
@@ -152,12 +167,57 @@ const interaction=document.getElementById("interaction");
 const messageBox=document.getElementById("message");
 const citySelect=document.getElementById("citySelect");
 const garagePanel=document.getElementById("garagePanel");
+const walletBalanceText=document.getElementById("walletBalance");
 
 let currentCity=citySelect.value;
 let myUid=null;
 let unsubscribePlayers=null;
 let remoteAvatars={};
 let remoteCars={};
+
+/* WALLET SYSTEM - BUILD 1.4 */
+let walletBalance=0;
+let walletStorageKey=null;
+
+function updateWalletDisplay(){
+ walletBalanceText.textContent="$"+walletBalance.toLocaleString("en-US");
+}
+
+function loadWallet(uid){
+ walletStorageKey="gibCityWallet_"+uid;
+
+ try{
+  const saved=localStorage.getItem(walletStorageKey);
+
+  if(saved===null){
+   walletBalance=0;
+   localStorage.setItem(walletStorageKey,"0");
+  }else{
+   const parsed=Number(saved);
+   walletBalance=Number.isFinite(parsed)&&parsed>=0?parsed:0;
+  }
+ }catch(error){
+  console.error("Wallet storage could not be accessed:",error);
+  walletBalance=0;
+ }
+
+ updateWalletDisplay();
+}
+
+function saveWallet(){
+ if(!walletStorageKey)return;
+
+ try{
+  localStorage.setItem(walletStorageKey,String(walletBalance));
+  updateWalletDisplay();
+ }catch(error){
+  console.error("Wallet could not be saved:",error);
+  showMessage("Wallet could not be saved on this device.");
+ }
+}
+
+/* Future reward and purchase systems will use wallet functions.
+   Do not award money or subtract money from this prototype yet. */
 
 let isDriving=false;
 let currentCar=null;
@@ -307,10 +367,7 @@ for(let x=-450;x<=450;x+=36){
  for(let z=-450;z<=450;z+=36){
   if(Math.abs(x)<27||Math.abs(z)<27)continue;
   if(x===shopX&&z===shopZ)continue;
-
-  /* Reserve one city block for the vehicle garage */
   if(x===garageX&&z===garageZ)continue;
-
   createBuilding(x+(Math.random()-.5)*5,z+(Math.random()-.5)*5);
  }
 }
@@ -432,32 +489,18 @@ function createGarageSign(){
 
 function createGarage(){
  const x=garageX,z=garageZ;
-
- /* Garage floor */
  addBox(x,.13,z,24,.26,20,garageFloorMat);
-
- /* Back and side walls. The front is open. */
  garageWall(x,4,z+9.8,24,8,.4);
- garageWall(x-11.8,4,z, .4,8,20);
- garageWall(x+11.8,4,z, .4,8,20);
-
- /* Roof */
+ garageWall(x-11.8,4,z,.4,8,20);
+ garageWall(x+11.8,4,z,.4,8,20);
  addBox(x,8.15,z,24,.35,20,garageTrimMat);
-
- /* Front pillars */
  addBox(x-10.8,4,z-9.7,1.5,8,.6,garageTrimMat);
  addBox(x+10.8,4,z-9.7,1.5,8,.6,garageTrimMat);
-
- /* Front sign */
  const sign=createGarageSign();
  sign.position.set(x,9.1,z-10.05);
  scene.add(sign);
-
- /* Blue glass panels on the sides */
- addBox(x-11.35,4,z, .08,5,12,garageGlassMat);
- addBox(x+11.35,4,z, .08,5,12,garageGlassMat);
-
- /* Ceiling lights */
+ addBox(x-11.35,4,z,.08,5,12,garageGlassMat);
+ addBox(x+11.35,4,z,.08,5,12,garageGlassMat);
  const lightMaterial=new THREE.MeshStandardMaterial({
   color:0xbceaff,emissive:0x42caff,emissiveIntensity:.8
  });
@@ -467,8 +510,6 @@ function createGarage(){
  const garageLight=new THREE.PointLight(0x8bdcff,22,35);
  garageLight.position.set(x,6,z);
  scene.add(garageLight);
-
- /* Display markings */
  const lineMat=mat(0x42caff);
  for(const offset of [-7,0,7]){
   addBox(x+offset,.29,z-2,.12,.025,11,lineMat);
@@ -960,7 +1001,7 @@ function spawnGarageVehicle(type){
  vehicle.rotation.y=0;
 
  closeGarage();
- showMessage(type==="car"?"Your car is ready!":"Your motorcycle is ready!");
+ showMessage(type==="car"?"Test car spawned!":"Test motorcycle spawned!");
 }
 
 document.getElementById("spawnCar").addEventListener("click",()=>{
@@ -1446,7 +1487,12 @@ try{
 
 onAuthStateChanged(auth,async user=>{
  if(!user)return;
+
  myUid=user.uid;
+
+ /* Load this player's separate local wallet */
+ loadWallet(myUid);
+
  statusText.textContent="Connected - "+currentCity.toUpperCase();
 
  const myRef=ref(db,`${cityPlayersPath()}/${myUid}`);
