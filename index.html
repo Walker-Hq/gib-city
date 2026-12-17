@@ -4,7 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GiB City - Build 0.6</title>
+<title>GiB City - Build 0.7</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial,sans-serif}
@@ -285,7 +285,6 @@ for(let x=-450;x<=450;x+=36){
  for(let z=-450;z<=450;z+=36){
   if(Math.abs(x)<27||Math.abs(z)<27)continue;
 
-  /* Reserve this one location for our shop */
   if(x===shopX&&z===shopZ)continue;
 
   createBuilding(
@@ -381,42 +380,30 @@ function createShop(){
  const x=shopX;
  const z=shopZ;
 
- /* Floor */
  addBox(x,.12,z,16,.24,16,shopTrimMat);
 
- /* Back wall */
  shopWall(x,4,z+7.8,16,8,.4);
+ shopWall(x-7.8,4,z,.4,8,16);
+ shopWall(x+7.8,4,z,.4,8,16);
 
- /* Left and right walls */
- shopWall(x-7.8,4,z, .4,8,16);
- shopWall(x+7.8,4,z, .4,8,16);
-
- /* Front wall, with a real doorway opening */
  shopWall(x-5,4,z-7.8,6,8,.4);
  shopWall(x+5,4,z-7.8,6,8,.4);
 
- /* Header above the doorway */
  addBox(x,7,z-7.8,4,2,.4,shopWallMat);
 
- /* Door frame */
  addBox(x-2,3.7,z-7.65,.18,7.4,.2,shopTrimMat);
  addBox(x+2,3.7,z-7.65,.18,7.4,.2,shopTrimMat);
 
- /* Signboard */
  addBox(x,8.5,z-8.05,8,1.1,.35,shopTrimMat);
 
  const signText=makeShopSign();
  signText.position.set(x,8.55,z-8.23);
  scene.add(signText);
 
- /* Front windows */
  addBox(x-5,3.8,z-8.04,4.5,3.7,.08,shopGlassMat);
  addBox(x+5,3.8,z-8.04,4.5,3.7,.08,shopGlassMat);
 
- /* Roof */
  addBox(x,8.15,z,16,.3,16,shopTrimMat);
-
- /* Small front canopy */
  addBox(x,6.8,z-9.1,7,.25,2,shopTrimMat);
 }
 
@@ -487,6 +474,14 @@ function createInterior(){
  addBox(0,1.1,-1.5,7,1.1,1.2,counterMat,interiorGroup);
  addBox(0,1.72,-1.5,7.1,.12,1.3,shopTrimMat,interiorGroup);
 
+ /* Counter collision */
+ addSolidRect(
+  interiorX-3.8,
+  interiorX+3.8,
+  interiorZ-2.3,
+  interiorZ-.7
+ );
+
  /* Shelves along left side */
  for(let i=0;i<3;i++){
   const z=2+i*1.7;
@@ -495,8 +490,16 @@ function createInterior(){
   addBox(-5,1.1,z,1.35,.12,.65,shopTrimMat,interiorGroup);
   addBox(-5,2.3,z,1.35,.12,.65,shopTrimMat,interiorGroup);
   addBox(-5,3.5,z,1.35,.12,.65,shopTrimMat,interiorGroup);
+
+  /* Left shelf collision */
+  addSolidRect(
+   interiorX-5.8,
+   interiorX-4.2,
+   interiorZ+z-.5,
+   interiorZ+z+.5
+  );
  }
- 
+
  /* Shelves along right side */
  for(let i=0;i<3;i++){
   const z=2+i*1.7;
@@ -505,6 +508,14 @@ function createInterior(){
   addBox(5,1.1,z,1.35,.12,.65,shopTrimMat,interiorGroup);
   addBox(5,2.3,z,1.35,.12,.65,shopTrimMat,interiorGroup);
   addBox(5,3.5,z,1.35,.12,.65,shopTrimMat,interiorGroup);
+
+  /* Right shelf collision */
+  addSolidRect(
+   interiorX+4.2,
+   interiorX+5.8,
+   interiorZ+z-.5,
+   interiorZ+z+.5
+  );
  }
 
  /* Colourful display products */
@@ -518,7 +529,7 @@ function createInterior(){
   const row=Math.floor(i/2)%3;
   const level=Math.floor(i/6);
 
-  const product=addBox(
+  addBox(
    side,
    1.45+level*1.15,
    2+row*1.7,
@@ -786,11 +797,19 @@ window.addEventListener("mousemove",e=>{
  lastMouseY=e.clientY;
 });
 
+/* CAMERA ZOOM */
 renderer.domElement.addEventListener("wheel",e=>{
- cameraDistance=Math.max(
-  4,
-  Math.min(22,cameraDistance+e.deltaY*.01)
- );
+ if(isInsideBuilding){
+  cameraDistance=Math.max(
+   2.5,
+   Math.min(5,cameraDistance+e.deltaY*.01)
+  );
+ }else{
+  cameraDistance=Math.max(
+   4,
+   Math.min(22,cameraDistance+e.deltaY*.01)
+  );
+ }
 },{passive:true});
 
 /* FIND NEARBY SHOP */
@@ -818,10 +837,15 @@ function enterBuilding(){
  };
 
  isInsideBuilding=true;
- player.position.set(interiorX,0,interiorZ+4);
+
+ /* Place player safely inside the shop */
+ player.position.set(interiorX,0,interiorZ+2);
  player.rotation.y=Math.PI;
+
+ /* Set interior camera */
  cameraYaw=0;
- cameraDistance=8;
+ cameraPitch=.28;
+ cameraDistance=3.2;
 
  nearbyCar=null;
  nearbyBuilding=false;
@@ -1059,20 +1083,35 @@ function updateCamera(delta){
  const target=isDriving&&currentCar?
   currentCar.position:player.position;
 
- const offset=new THREE.Vector3(
-  Math.sin(cameraYaw)*cameraDistance,
-  4+cameraPitch*7,
-  Math.cos(cameraYaw)*cameraDistance
- );
+ let offset;
 
- if(isDriving&&currentCar){
-  offset.applyAxisAngle(
-   new THREE.Vector3(0,1,0),
-   currentCar.rotation.y
+ if(isInsideBuilding){
+  /* Camera stays close enough to remain inside the shop */
+  offset=new THREE.Vector3(
+   Math.sin(cameraYaw)*cameraDistance,
+   3.2,
+   Math.cos(cameraYaw)*cameraDistance
   );
+ }else{
+  offset=new THREE.Vector3(
+   Math.sin(cameraYaw)*cameraDistance,
+   4+cameraPitch*7,
+   Math.cos(cameraYaw)*cameraDistance
+  );
+
+  if(isDriving&&currentCar){
+   offset.applyAxisAngle(
+    new THREE.Vector3(0,1,0),
+    currentCar.rotation.y
+   );
+  }
  }
 
- cameraTarget.set(target.x,target.y+1.4,target.z);
+ cameraTarget.set(
+  target.x,
+  target.y+1.4,
+  target.z
+ );
 
  const desired=cameraTarget.clone().add(offset);
 
@@ -1148,7 +1187,6 @@ function listenToCity(){
 
    const avatar=remoteAvatars[uid];
 
-   /* Hide players who are inside the shop */
    if(p.interior){
     avatar.visible=false;
 
