@@ -4,7 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GiB City - Build 0.9</title>
+<title>GiB City - Build 1.1</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial,sans-serif}
@@ -31,10 +31,7 @@ body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial
  </div>
  <div class="panel">
   <select id="citySelect">
-   <option value="kampala">Kampala</option>
-   <option value="entebbe">Entebbe</option>
-   <option value="mombasa">Mombasa</option>
-   <option value="cape-town">Cape Town</option>
+   <option value="new-york">New York City</option>
   </select>
  </div>
 </div>
@@ -286,7 +283,7 @@ function createBuilding(x,z){
  }
 }
 
-/* FULL CITY GRID - SHOP LOCATION RESERVED */
+/* CITY GRID - SHOP LOCATION RESERVED */
 for(let x=-450;x<=450;x+=36){
  for(let z=-450;z<=450;z+=36){
   if(Math.abs(x)<27||Math.abs(z)<27)continue;
@@ -380,7 +377,6 @@ function shopWall(x,y,z,w,h,d,material=shopWallMat){
  );
 }
 
-/* SHOP EXTERIOR */
 function createShop(){
  const x=shopX;
  const z=shopZ;
@@ -471,7 +467,6 @@ function createInterior(){
 
  addBox(0,8,0,15,.25,15,interiorWallMat,interiorGroup);
 
- /* COUNTER */
  addBox(0,1.1,-1.5,7,1.1,1.2,counterMat,interiorGroup);
  addBox(0,1.72,-1.5,7.1,.12,1.3,shopTrimMat,interiorGroup);
 
@@ -482,7 +477,6 @@ function createInterior(){
   interiorZ-.7
  );
 
- /* LEFT SHELVES */
  for(let i=0;i<3;i++){
   const z=2+i*1.7;
 
@@ -499,7 +493,6 @@ function createInterior(){
   );
  }
 
- /* RIGHT SHELVES */
  for(let i=0;i<3;i++){
   const z=2+i*1.7;
 
@@ -516,7 +509,6 @@ function createInterior(){
   );
  }
 
- /* DISPLAY PRODUCTS */
  const productColors=[
   0xff5555,0x42caff,0xffd34e,
   0x59d68a,0xc47bff,0xffffff
@@ -537,7 +529,6 @@ function createInterior(){
   );
  }
 
- /* CEILING LIGHTS */
  for(const x of [-4,0,4]){
   addBox(x,7.75,0,1.5,.08,1.5,interiorLightMat,interiorGroup);
  }
@@ -546,7 +537,6 @@ function createInterior(){
  light.position.set(0,6,0);
  interiorGroup.add(light);
 
- /* WALL COLLISION */
  addSolidRect(interiorX-7.8,interiorX-7.2,interiorZ-7.8,interiorZ+7.8);
  addSolidRect(interiorX+7.2,interiorX+7.8,interiorZ-7.8,interiorZ+7.8);
 
@@ -730,101 +720,278 @@ function registerImpact(power=1){
  impactMessageCooldown=.8;
 }
 
-/* CAR PUSHING PHYSICS */
-function tryMoveCar(movingCar,newX,newZ){
+/* RECTANGULAR CAR COLLISION */
+function carOverlapsCar(x,z,rotation,other){
 
- /* Stronger collision boundary around buildings and trees */
- if(collides(newX,newZ,2.05)){
-  registerImpact(1);
-  return false;
+ if(!other||!other.visible)return false;
+
+ const halfWidth=1.1;
+ const halfLength=2.1;
+
+ const dx=x-other.position.x;
+ const dz=z-other.position.z;
+
+ const aX=Math.cos(rotation);
+ const aZ=-Math.sin(rotation);
+ const aLX=Math.sin(rotation);
+ const aLZ=Math.cos(rotation);
+
+ const bX=Math.cos(other.rotation.y);
+ const bZ=-Math.sin(other.rotation.y);
+ const bLX=Math.sin(other.rotation.y);
+ const bLZ=Math.cos(other.rotation.y);
+
+ const axes=[
+  [aX,aZ],
+  [aLX,aLZ],
+  [bX,bZ],
+  [bLX,bLZ]
+ ];
+
+ for(const axis of axes){
+  const [ax,az]=axis;
+
+  const distance=Math.abs(dx*ax+dz*az);
+
+  const radiusA=
+   halfWidth*Math.abs(aX*ax+aZ*az)+
+   halfLength*Math.abs(aLX*ax+aLZ*az);
+
+  const radiusB=
+   halfWidth*Math.abs(bX*ax+bZ*az)+
+   halfLength*Math.abs(bLX*ax+bLZ*az);
+
+  if(distance>=radiusA+radiusB+.04){
+   return false;
+  }
  }
 
- const pushDistance=3.8;
+ return true;
+}
 
- /* Remote cars are solid obstacles */
+/* CHECK IF A PARKED CAR HAS ROOM TO MOVE */
+function parkedCarBlocked(car,x,z){
+
+ if(collides(x,z,2.05)){
+  return true;
+ }
+
+ for(const other of cars){
+  if(other===car)continue;
+
+  if(carOverlapsCar(
+   x,z,
+   car.rotation.y,
+   other
+  )){
+   return true;
+  }
+ }
+
  for(const other of Object.values(remoteCars)){
   if(!other||!other.visible)continue;
 
-  const dx=newX-other.position.x;
-  const dz=newZ-other.position.z;
-
-  if(dx*dx+dz*dz<pushDistance*pushDistance){
-   registerImpact(.8);
-   return false;
+  if(carOverlapsCar(
+   x,z,
+   car.rotation.y,
+   other
+  )){
+   return true;
   }
  }
 
- /* Local parked cars can be pushed */
+ return false;
+}
+
+/*
+ Push a parked car away from the moving car.
+ The car is moved only if the new position is clear.
+*/
+
+function pushParkedCar(
+ parkedCar,
+ movingCar,
+ movingX,
+ movingZ,
+ directionX,
+ directionZ,
+ impactStrength
+){
+
+ if(parkedCar.userData.occupied){
+  return false;
+ }
+
+ const directionLength=Math.hypot(directionX,directionZ);
+
+ if(directionLength<.001)return false;
+
+ const nx=directionX/directionLength;
+ const nz=directionZ/directionLength;
+
+ const speedFactor=Math.min(1,Math.abs(carSpeed)/24);
+
+ const extraPush=.08+speedFactor*.65;
+
+ /* Search for a clear position beyond the collision */
+ for(let distance=.12;distance<=5;distance+=.12){
+
+  const pushDistance=distance+extraPush;
+
+  const pushedX=parkedCar.position.x+nx*pushDistance;
+  const pushedZ=parkedCar.position.z+nz*pushDistance;
+
+  if(parkedCarBlocked(parkedCar,pushedX,pushedZ)){
+   continue;
+  }
+
+  if(carOverlapsCar(
+   movingX,movingZ,
+   movingCar.rotation.y,
+   {
+    visible:true,
+    position:{x:pushedX,z:pushedZ},
+    rotation:parkedCar.rotation
+   }
+  )){
+   continue;
+  }
+
+  parkedCar.position.x=pushedX;
+  parkedCar.position.z=pushedZ;
+
+  /* Small visual reaction from the impact */
+  parkedCar.rotation.y+=
+   Math.sign(directionX*directionZ)*Math.min(.08,impactStrength*.002);
+
+  return true;
+ }
+
+ return false;
+}
+
+/* CHECK A PROPOSED CAR POSITION */
+function carPositionBlocked(movingCar,x,z){
+
+ if(collides(x,z,2.05)){
+  return true;
+ }
+
  for(const other of cars){
   if(other===movingCar)continue;
 
-  const dx=newX-other.position.x;
-  const dz=newZ-other.position.z;
-  const distance=Math.hypot(dx,dz);
+  if(carOverlapsCar(
+   x,z,
+   movingCar.rotation.y,
+   other
+  )){
+   return true;
+  }
+ }
 
-  if(distance>=pushDistance)continue;
+ for(const other of Object.values(remoteCars)){
+  if(!other||!other.visible)continue;
 
-  if(other.userData.occupied){
-   registerImpact(.8);
+  if(carOverlapsCar(
+   x,z,
+   movingCar.rotation.y,
+   other
+  )){
+   return true;
+  }
+ }
+
+ return false;
+}
+
+/*
+ Move the driven car in short steps.
+ When it meets a parked car, try to push it.
+ If the parked car cannot move, stop the driven car.
+*/
+
+function tryMoveCar(movingCar,newX,newZ){
+
+ const oldX=movingCar.position.x;
+ const oldZ=movingCar.position.z;
+
+ const dx=newX-oldX;
+ const dz=newZ-oldZ;
+
+ const distance=Math.hypot(dx,dz);
+ const steps=Math.max(1,Math.ceil(distance/.15));
+
+ for(let i=1;i<=steps;i++){
+
+  const progress=i/steps;
+
+  const testX=oldX+dx*progress;
+  const testZ=oldZ+dz*progress;
+
+  /* Buildings and trees cannot be pushed */
+  if(collides(testX,testZ,2.05)){
+   registerImpact(1);
    return false;
   }
 
-  const normalX=distance>.001?dx/distance:1;
-  const normalZ=distance>.001?dz/distance:0;
+  let blocked=false;
 
-  const overlap=pushDistance-distance;
+  /* Check local parked cars */
+  for(const other of cars){
 
-  const pushedX=other.position.x+normalX*(overlap+.04);
-  const pushedZ=other.position.z+normalZ*(overlap+.04);
+   if(other===movingCar)continue;
 
-  if(collides(pushedX,pushedZ,2.05)){
-   registerImpact(.8);
-   return false;
-  }
+   if(!carOverlapsCar(
+    testX,testZ,
+    movingCar.rotation.y,
+    other
+   )){
+    continue;
+   }
 
-  let pushBlocked=false;
+   const pushX=other.position.x-testX;
+   const pushZ=other.position.z-testZ;
 
-  for(const testCar of cars){
-   if(testCar===other||testCar===movingCar)continue;
-
-   const testDistance=Math.hypot(
-    pushedX-testCar.position.x,
-    pushedZ-testCar.position.z
+   const pushed=pushParkedCar(
+    other,
+    movingCar,
+    testX,
+    testZ,
+    pushX,
+    pushZ,
+    Math.abs(carSpeed)
    );
 
-   if(testDistance<pushDistance){
-    pushBlocked=true;
+   if(!pushed){
+    blocked=true;
     break;
    }
   }
 
-  if(pushBlocked){
-   registerImpact(.8);
+  if(blocked){
+   registerImpact(1);
    return false;
   }
 
-  for(const testCar of Object.values(remoteCars)){
-   if(!testCar||!testCar.visible)continue;
+  /* Remote player cars are solid obstacles */
+  for(const other of Object.values(remoteCars)){
 
-   const testDistance=Math.hypot(
-    pushedX-testCar.position.x,
-    pushedZ-testCar.position.z
-   );
+   if(!other||!other.visible)continue;
 
-   if(testDistance<pushDistance){
-    pushBlocked=true;
+   if(carOverlapsCar(
+    testX,testZ,
+    movingCar.rotation.y,
+    other
+   )){
+    blocked=true;
     break;
    }
   }
 
-  if(pushBlocked){
-   registerImpact(.8);
+  if(blocked){
+   registerImpact(1);
    return false;
   }
-
-  /* Move the parked car away from the impact */
-  other.position.x=pushedX;
-  other.position.z=pushedZ;
  }
 
  movingCar.position.x=newX;
@@ -882,10 +1049,8 @@ window.addEventListener("mousemove",e=>{
  const dx=e.clientX-lastMouseX;
  const dy=e.clientY-lastMouseY;
 
- /* Mouse orbit left and right */
  cameraYaw-=dx*.005;
 
- /* Mouse look up and down */
  cameraPitch=Math.max(
   .05,
   Math.min(1.05,cameraPitch+dy*.003)
@@ -1005,7 +1170,6 @@ function enterCar(){
  player.visible=false;
  carSpeed=0;
 
- /* Reset orbit when entering a vehicle */
  cameraYaw=0;
  cameraPitch=.28;
  cameraDistance=10;
@@ -1145,6 +1309,7 @@ function movePlayer(delta){
 
 /* DRIVING */
 function driveCar(delta){
+
  if(!currentCar)return;
 
  let acceleration=0;
@@ -1170,8 +1335,19 @@ function driveCar(delta){
   (keys.d||keys.arrowright?-1:0);
 
  if(Math.abs(carSpeed)>.4){
+
+  const previousRotation=currentCar.rotation.y;
+
   currentCar.rotation.y+=
    steering*delta*1.8*Math.sign(carSpeed);
+
+  if(carPositionBlocked(
+   currentCar,
+   currentCar.position.x,
+   currentCar.position.z
+  )){
+   currentCar.rotation.y=previousRotation;
+  }
  }
 
  const forward=new THREE.Vector3(
@@ -1206,25 +1382,18 @@ function updateCamera(delta){
 
  if(isDriving&&currentCar){
 
-  /* Direction the car is pointing and travelling */
   cameraForward.set(
    -Math.sin(currentCar.rotation.y),
    0,
    -Math.cos(currentCar.rotation.y)
   );
 
-  /* Look ahead of the vehicle */
   cameraTarget.set(
    target.x+cameraForward.x*3,
    target.y+1.3,
    target.z+cameraForward.z*3
   );
 
-  /*
-   Mouse controls the orbit angle.
-   Car rotation keeps the camera aligned with
-   the vehicle's direction.
-  */
   const orbitAngle=currentCar.rotation.y+cameraYaw;
 
   cameraOffset.set(
@@ -1269,7 +1438,6 @@ function updateCamera(delta){
   Math.min(1,delta*6)
  );
 
- /* Brief camera shake when hitting obstacles */
  if(impactShake>0){
   camera.position.x+=(Math.random()-.5)*impactShake;
   camera.position.y+=(Math.random()-.5)*impactShake;
