@@ -4,7 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GiB City - Build 1.2</title>
+<title>GiB City - Build 1.3</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial,sans-serif}
@@ -15,10 +15,32 @@ body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial
 #status{font-size:12px;color:#9fc5df;margin-top:5px}
 #citySelect{pointer-events:auto;background:#10253a;color:white;border:1px solid #28749c;border-radius:7px;padding:8px}
 #controls{position:fixed;bottom:15px;left:15px;font-size:12px;line-height:1.8;max-height:65vh;overflow:auto}
-#interaction{position:fixed;bottom:22%;left:50%;transform:translateX(-50%);background:#071827ee;border:1px solid #42caff;border-radius:10px;padding:12px 18px;display:none;text-align:center;font-weight:bold}
-#message{position:fixed;top:85px;left:50%;transform:translateX(-50%);background:#09243b;border:1px solid #2383b4;padding:10px 16px;border-radius:8px;display:none}
+#interaction{position:fixed;bottom:22%;left:50%;transform:translateX(-50%);background:#071827ee;border:1px solid #42caff;border-radius:10px;padding:12px 18px;display:none;text-align:center;font-weight:bold;z-index:5}
+#message{position:fixed;top:85px;left:50%;transform:translateX(-50%);background:#09243b;border:1px solid #2383b4;padding:10px 16px;border-radius:8px;display:none;z-index:20}
 #rightInfo{position:fixed;right:15px;bottom:15px;text-align:right;font-size:12px;line-height:1.8}
-@media(max-width:600px){#brand{font-size:15px}#controls{font-size:10px}}
+#garagePanel{
+ position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);
+ width:min(440px,92vw);background:#071827f5;border:1px solid #42caff;
+ border-radius:16px;padding:22px;display:none;z-index:30;
+ box-shadow:0 0 35px #000b;
+}
+#garagePanel h2{margin:0 0 7px;color:#42caff;letter-spacing:2px}
+#garagePanel p{color:#a9c8dc;font-size:13px;line-height:1.5}
+.garageOption{
+ width:100%;padding:15px;margin-top:10px;border-radius:10px;
+ border:1px solid #28749c;background:#102b42;color:white;
+ text-align:left;font-size:15px;cursor:pointer;
+}
+.garageOption:hover{background:#174568;border-color:#42caff}
+.garageOption small{display:block;color:#9fc5df;margin-top:5px}
+#closeGarage{
+ margin-top:15px;width:100%;padding:11px;border:1px solid #526779;
+ border-radius:8px;background:#263747;color:white;cursor:pointer;
+}
+@media(max-width:600px){
+ #brand{font-size:15px}
+ #controls{font-size:10px}
+}
 </style>
 </head>
 <body>
@@ -45,6 +67,7 @@ body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial
  Space — Jump<br>
  Shift — Run<br>
  E — Enter shop or nearby vehicle<br>
+ G — Open vehicle garage<br>
  <hr style="border-color:#23445c">
  <b>DRIVING CARS</b><br>
  W / Up — Accelerate<br>
@@ -62,12 +85,35 @@ body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial
  Space — Brake<br>
  F — Get off motorcycle<br>
  <hr style="border-color:#23445c">
+ <b>GARAGE</b><br>
+ G — Open garage when nearby<br>
+ Select a vehicle to spawn it<br>
+ Escape — Close garage<br>
+ <hr style="border-color:#23445c">
  <b>INSIDE SHOP</b><br>
  F — Leave shop
 </div>
 
 <div id="interaction"></div>
 <div id="message"></div>
+
+<div id="garagePanel">
+ <h2>GiB VEHICLE GARAGE</h2>
+ <p>Choose a vehicle. Your selected vehicle will appear outside the garage.</p>
+
+ <button class="garageOption" id="spawnCar">
+  🚘 Spawn a car
+  <small>Four wheels · Standard city vehicle</small>
+ </button>
+
+ <button class="garageOption" id="spawnBike">
+  🏍️ Spawn a motorcycle
+  <small>Two wheels · Motorcycle vehicle</small>
+ </button>
+
+ <button id="closeGarage">CLOSE GARAGE</button>
+</div>
+
 <div id="rightInfo" class="panel">
  <div id="mode">MODE: WALKING</div>
  <div id="players">Players online: 1</div>
@@ -105,6 +151,7 @@ const statusText=document.getElementById("status");
 const interaction=document.getElementById("interaction");
 const messageBox=document.getElementById("message");
 const citySelect=document.getElementById("citySelect");
+const garagePanel=document.getElementById("garagePanel");
 
 let currentCity=citySelect.value;
 let myUid=null;
@@ -120,6 +167,12 @@ let carSpeed=0;
 let isInsideBuilding=false;
 let nearbyBuilding=false;
 let outsidePosition=null;
+
+let nearbyGarage=false;
+let garageOpen=false;
+
+const garageX=-36;
+const garageZ=36;
 
 const shopX=36;
 const shopZ=36;
@@ -254,6 +307,10 @@ for(let x=-450;x<=450;x+=36){
  for(let z=-450;z<=450;z+=36){
   if(Math.abs(x)<27||Math.abs(z)<27)continue;
   if(x===shopX&&z===shopZ)continue;
+
+  /* Reserve one city block for the vehicle garage */
+  if(x===garageX&&z===garageZ)continue;
+
   createBuilding(x+(Math.random()-.5)*5,z+(Math.random()-.5)*5);
  }
 }
@@ -341,6 +398,84 @@ function createShop(){
 }
 createShop();
 
+/* VEHICLE GARAGE */
+const garageWallMat=mat(0x526778);
+const garageTrimMat=mat(0x172d40);
+const garageFloorMat=mat(0x747d84);
+const garageGlassMat=new THREE.MeshStandardMaterial({
+ color:0x42caff,metalness:.3,roughness:.2,transparent:true,opacity:.55
+});
+
+function garageWall(x,y,z,w,h,d,material=garageWallMat){
+ addBox(x,y,z,w,h,d,material);
+ addSolidRect(x-w/2-.2,x+w/2+.2,z-d/2-.2,z+d/2+.2);
+}
+
+function createGarageSign(){
+ const canvas=document.createElement("canvas");
+ canvas.width=512;
+ canvas.height=128;
+ const ctx=canvas.getContext("2d");
+ ctx.fillStyle="#09243b";
+ ctx.fillRect(0,0,512,128);
+ ctx.fillStyle="#42caff";
+ ctx.font="bold 62px Arial";
+ ctx.textAlign="center";
+ ctx.textBaseline="middle";
+ ctx.fillText("GiB GARAGE",256,65);
+ const texture=new THREE.CanvasTexture(canvas);
+ return new THREE.Mesh(
+  new THREE.PlaneGeometry(10,2.4),
+  new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide})
+ );
+}
+
+function createGarage(){
+ const x=garageX,z=garageZ;
+
+ /* Garage floor */
+ addBox(x,.13,z,24,.26,20,garageFloorMat);
+
+ /* Back and side walls. The front is open. */
+ garageWall(x,4,z+9.8,24,8,.4);
+ garageWall(x-11.8,4,z, .4,8,20);
+ garageWall(x+11.8,4,z, .4,8,20);
+
+ /* Roof */
+ addBox(x,8.15,z,24,.35,20,garageTrimMat);
+
+ /* Front pillars */
+ addBox(x-10.8,4,z-9.7,1.5,8,.6,garageTrimMat);
+ addBox(x+10.8,4,z-9.7,1.5,8,.6,garageTrimMat);
+
+ /* Front sign */
+ const sign=createGarageSign();
+ sign.position.set(x,9.1,z-10.05);
+ scene.add(sign);
+
+ /* Blue glass panels on the sides */
+ addBox(x-11.35,4,z, .08,5,12,garageGlassMat);
+ addBox(x+11.35,4,z, .08,5,12,garageGlassMat);
+
+ /* Ceiling lights */
+ const lightMaterial=new THREE.MeshStandardMaterial({
+  color:0xbceaff,emissive:0x42caff,emissiveIntensity:.8
+ });
+ for(const offset of [-6,0,6]){
+  addBox(x+offset,7.85,z,2,.1,.7,lightMaterial);
+ }
+ const garageLight=new THREE.PointLight(0x8bdcff,22,35);
+ garageLight.position.set(x,6,z);
+ scene.add(garageLight);
+
+ /* Display markings */
+ const lineMat=mat(0x42caff);
+ for(const offset of [-7,0,7]){
+  addBox(x+offset,.29,z-2,.12,.025,11,lineMat);
+ }
+}
+createGarage();
+
 /* SHOP INTERIOR */
 const interiorGroup=new THREE.Group();
 interiorGroup.position.set(interiorX,0,interiorZ);
@@ -422,9 +557,7 @@ const player=createCharacter();
 player.position.set(0,0,20);
 player.rotation.y=Math.PI;
 
-/* VEHICLE DIMENSIONS
-   Half-width and half-length are used by collision detection.
-*/
+/* VEHICLE DIMENSIONS */
 function setVehicleDimensions(vehicle,width,length){
  vehicle.userData.halfWidth=width/2;
  vehicle.userData.halfLength=length/2;
@@ -473,12 +606,10 @@ function createMotorcycle(color=0x20aaff){
  const seat=mat(0x242329);
  const chrome=mat(0xb8c5ce,.25,.8);
 
- /* Wheels */
  const wheels=[];
  for(const z of [-1.05,1.05]){
   const wheel=new THREE.Mesh(
-   new THREE.TorusGeometry(.43,.12,10,20),
-   rubber
+   new THREE.TorusGeometry(.43,.12,10,20),rubber
   );
   wheel.rotation.y=Math.PI/2;
   wheel.position.set(0,.48,z);
@@ -486,44 +617,34 @@ function createMotorcycle(color=0x20aaff){
   wheels.push(wheel);
 
   const hub=new THREE.Mesh(
-   new THREE.CylinderGeometry(.12,.12,.22,12),
-   chrome
+   new THREE.CylinderGeometry(.12,.12,.22,12),chrome
   );
   hub.rotation.z=Math.PI/2;
   hub.position.set(0,.48,z);
   bike.add(hub);
  }
 
- /* Frame and engine */
  addBox(0,.85,0,.32,.38,.85,metal,bike);
  addBox(0,1.02,-.08,.65,.3,.85,body,bike);
  addBox(0,1.28,.25,.58,.18,.72,seat,bike);
 
- /* Fuel tank */
- const tank=new THREE.Mesh(
-  new THREE.SphereGeometry(.42,12,10),
-  body
- );
+ const tank=new THREE.Mesh(new THREE.SphereGeometry(.42,12,10),body);
  tank.scale.set(.72,.65,1.05);
  tank.position.set(0,1.35,-.25);
  bike.add(tank);
 
- /* Front fork */
  for(const x of [-.16,.16]){
   const fork=new THREE.Mesh(
-   new THREE.CylinderGeometry(.045,.055,.9,8),
-   chrome
+   new THREE.CylinderGeometry(.045,.055,.9,8),chrome
   );
   fork.position.set(x,.95,-.85);
   fork.rotation.x=-.15;
   bike.add(fork);
  }
 
- /* Handlebar */
  addBox(0,1.62,-.92,.85,.07,.09,metal,bike);
  addBox(0,1.58,-.92,.18,.13,.12,body,bike);
 
- /* Headlight */
  const headlight=new THREE.Mesh(
   new THREE.SphereGeometry(.17,12,10),
   new THREE.MeshStandardMaterial({
@@ -534,13 +655,10 @@ function createMotorcycle(color=0x20aaff){
  headlight.position.set(0,1.35,-1.05);
  bike.add(headlight);
 
- /* Rear light */
  addBox(0,1.05,1.08,.25,.12,.08,mat(0xff2222),bike);
 
- /* Exhaust */
  const exhaust=new THREE.Mesh(
-  new THREE.CylinderGeometry(.09,.12,.9,10),
-  chrome
+  new THREE.CylinderGeometry(.09,.12,.9,10),chrome
  );
  exhaust.rotation.x=Math.PI/2;
  exhaust.position.set(.28,.72,.35);
@@ -699,8 +817,8 @@ function pushParkedVehicle(parked,moving,movingX,movingZ,dirX,dirZ){
 
  let length=Math.hypot(dirX,dirZ);
  if(length<.001){
-  dirX=-( -Math.sin(moving.rotation.y));
-  dirZ=-(-Math.cos(moving.rotation.y));
+  dirX=Math.sin(moving.rotation.y);
+  dirZ=Math.cos(moving.rotation.y);
   length=Math.hypot(dirX,dirZ);
  }
  const nx=dirX/length,nz=dirZ/length;
@@ -749,6 +867,13 @@ function tryMoveVehicle(moving,newX,newZ){
    if(other===moving)continue;
    if(!vehicleOverlaps(testX,testZ,moving.rotation.y,other))continue;
 
+   /* MOTORCYCLES NEVER PUSH OTHER VEHICLES */
+   if(moving.userData.vehicleType==="motorcycle"){
+    registerImpact(1);
+    return false;
+   }
+
+   /* CARS KEEP THEIR EXISTING PUSHING BEHAVIOUR */
    const pushX=other.position.x-testX;
    const pushZ=other.position.z-testZ;
 
@@ -770,6 +895,82 @@ function tryMoveVehicle(moving,newX,newZ){
  return true;
 }
 
+/* GARAGE FUNCTIONS */
+function openGarage(){
+ if(garageOpen||isDriving||isInsideBuilding)return;
+ if(!nearbyGarage)return;
+
+ garageOpen=true;
+ garagePanel.style.display="block";
+ interaction.style.display="none";
+ showMessage("Welcome to GiB Garage!");
+}
+
+function closeGarage(){
+ garageOpen=false;
+ garagePanel.style.display="none";
+}
+
+function findGarageSpawn(){
+ const spots=[
+  {x:garageX-5,z:garageZ-12},
+  {x:garageX,z:garageZ-12},
+  {x:garageX+5,z:garageZ-12},
+  {x:garageX-5,z:garageZ-17},
+  {x:garageX,z:garageZ-17},
+  {x:garageX+5,z:garageZ-17}
+ ];
+
+ for(const spot of spots){
+  let blocked=collides(spot.x,spot.z,2.5);
+  if(blocked)continue;
+
+  for(const vehicle of allVehicles()){
+   if(vehicleOverlaps(spot.x,spot.z,0,vehicle)){
+    blocked=true;
+    break;
+   }
+  }
+
+  if(!blocked)return spot;
+ }
+ return null;
+}
+
+function spawnGarageVehicle(type){
+ if(!garageOpen)return;
+
+ const spot=findGarageSpawn();
+ if(!spot){
+  showMessage("The garage exit is busy. Try again.");
+  return;
+ }
+
+ let vehicle;
+
+ if(type==="car"){
+  vehicle=createCar(carColors[cars.length%carColors.length]);
+  cars.push(vehicle);
+ }else{
+  vehicle=createMotorcycle(bikeColors[motorcycles.length%bikeColors.length]);
+  motorcycles.push(vehicle);
+ }
+
+ vehicle.position.set(spot.x,0,spot.z);
+ vehicle.rotation.y=0;
+
+ closeGarage();
+ showMessage(type==="car"?"Your car is ready!":"Your motorcycle is ready!");
+}
+
+document.getElementById("spawnCar").addEventListener("click",()=>{
+ spawnGarageVehicle("car");
+});
+document.getElementById("spawnBike").addEventListener("click",()=>{
+ spawnGarageVehicle("motorcycle");
+});
+document.getElementById("closeGarage").addEventListener("click",closeGarage);
+
 /* INPUT */
 window.addEventListener("keydown",e=>{
  const key=e.key.toLowerCase();
@@ -779,12 +980,22 @@ window.addEventListener("keydown",e=>{
   e.preventDefault();
  }
 
+ if(garageOpen){
+  if(key==="escape")closeGarage();
+  return;
+ }
+
+ if(key==="g"&&nearbyGarage&&!isDriving&&!isInsideBuilding){
+  openGarage();
+ }
+
  if(key==="e"){
   if(!isInsideBuilding){
    if(nearbyBuilding&&!isDriving)enterBuilding();
    else enterCar();
   }
  }
+
  if(key==="f"){
   if(isInsideBuilding)exitBuilding();
   else exitCar();
@@ -800,7 +1011,7 @@ renderer.domElement.addEventListener("mousedown",e=>{
 });
 window.addEventListener("mouseup",()=>{mouseDown=false});
 window.addEventListener("mousemove",e=>{
- if(!mouseDown)return;
+ if(!mouseDown||garageOpen)return;
  const dx=e.clientX-lastMouseX;
  const dy=e.clientY-lastMouseY;
  cameraYaw-=dx*.005;
@@ -824,6 +1035,17 @@ function findNearbyBuilding(){
  );
  return distance<5.5;
 }
+
+/* NEARBY GARAGE */
+function findNearbyGarage(){
+ if(isInsideBuilding||isDriving)return false;
+ const distance=Math.hypot(
+  player.position.x-garageX,
+  player.position.z-(garageZ-11)
+ );
+ return distance<8;
+}
+
 function enterBuilding(){
  if(isDriving||isInsideBuilding||!nearbyBuilding)return;
  outsidePosition={x:player.position.x,z:player.position.z};
@@ -941,6 +1163,8 @@ function showMessage(text){
 
 /* PLAYER MOVEMENT */
 function movePlayer(delta){
+ if(garageOpen)return;
+
  const turning=(keys.a||keys.arrowleft?1:0)-(keys.d||keys.arrowright?1:0);
  if(turning!==0){
   cameraYaw+=turning*2.4*delta;
@@ -999,7 +1223,7 @@ function driveCar(delta){
  const isBike=currentCar.userData.vehicleType==="motorcycle";
  let acceleration=0;
 
- if(keys.w||keys.arrowup)acceleration=keys.shift? (isBike?25:30):(isBike?16:19);
+ if(keys.w||keys.arrowup)acceleration=keys.shift?(isBike?25:30):(isBike?16:19);
  if(keys.s||keys.arrowdown)acceleration=-(isBike?10:13);
 
  carSpeed+=acceleration*delta;
@@ -1017,7 +1241,6 @@ function driveCar(delta){
   const steeringPower=isBike?2.3:1.8;
   currentCar.rotation.y+=steering*delta*steeringPower*Math.sign(carSpeed);
 
-  /* Restore rotation if turning would place vehicle inside an obstacle */
   if(collides(
    currentCar.position.x,
    currentCar.position.z,
@@ -1257,6 +1480,7 @@ citySelect.addEventListener("change",async()=>{
   isInsideBuilding=false;
   outsidePosition=null;
  }
+ if(garageOpen)closeGarage();
 
  updateMode();
  currentCity=newCity;
@@ -1278,14 +1502,20 @@ function animate(){
  else movePlayer(delta);
 
  nearbyBuilding=!isDriving&&!isInsideBuilding?findNearbyBuilding():false;
- nearbyCar=isDriving||isInsideBuilding?null:findNearbyCar();
+ nearbyGarage=!isDriving&&!isInsideBuilding?findNearbyGarage():false;
+ nearbyCar=isDriving||isInsideBuilding||garageOpen?null:findNearbyCar();
 
- if(isInsideBuilding){
+ if(garageOpen){
+  interaction.style.display="none";
+ }else if(isInsideBuilding){
   interaction.style.display="block";
   interaction.textContent="Press F to leave GiB Market";
  }else if(nearbyBuilding){
   interaction.style.display="block";
   interaction.textContent="Press E to enter GiB Market";
+ }else if(nearbyGarage){
+  interaction.style.display="block";
+  interaction.textContent="Press G to open GiB Garage";
  }else if(nearbyCar){
   interaction.style.display="block";
   interaction.textContent=nearbyCar.userData.vehicleType==="motorcycle"?
