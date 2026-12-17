@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -693,7 +694,6 @@ function updateSharedPedestrians(){
 
   const person=npc.person;
 
-  /* Keep pedestrians on the sidewalks */
   if(npc.side===0){
    person.position.set(coordinate,0,-13.2);
    person.rotation.y=direction>0?Math.PI/2:-Math.PI/2;
@@ -825,7 +825,7 @@ function createMotorcycle(color=0x20aaff){
 }
 
 /* PARKED CARS */
-const cars=[];
+/* FIX: use the cars array declared near the top of the script */
 const carColors=[0xd52e36,0x1677c8,0xe5e5e5,0x20252d,0xe5b52e,0x23845c,0x8b5ac2];
 for(let i=0;i<12;i++){
  const car=createCar(carColors[i%carColors.length]);
@@ -842,7 +842,7 @@ for(let i=0;i<8;i++){
 }
 
 /* PARKED MOTORCYCLES */
-const motorcycles=[];
+/* FIX: use the motorcycles array declared near the top */
 const bikeColors=[0x20aaff,0xe52f3c,0x222831,0xf2c230,0x38a66a,0xb05bd5];
 for(let i=0;i<14;i++){
  const bike=createMotorcycle(bikeColors[i%bikeColors.length]);
@@ -1226,7 +1226,7 @@ function movePlayer(delta){
  const speed=keys.shift?13:7;
  const dx=-Math.sin(cameraYaw)*forward*speed*delta;
  const dz=-Math.cos(cameraYaw)*forward*speed*delta;
- const movementRadius=isInsideBuilding?.38:.55;
+ const movementRadius=isInsideBuilding?0.38:0.55;
 
  if(forward!==0){
   const nx=player.position.x+dx;
@@ -1477,7 +1477,6 @@ function animate(){
  requestAnimationFrame(animate);
  const delta=Math.min(clock.getDelta(),.04);
 
- /* UPDATE THE SHARED PEDESTRIANS */
  updateSharedPedestrians();
 
  impactMessageCooldown=Math.max(0,impactMessageCooldown-delta);
