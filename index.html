@@ -4,7 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GiB City - Build 1.6</title>
+<title>GiB City - Build 1.7</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial,sans-serif}
@@ -22,6 +22,7 @@ body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial
 #interaction{position:fixed;bottom:22%;left:50%;transform:translateX(-50%);background:#071827ee;border:1px solid #42caff;border-radius:10px;padding:12px 18px;display:none;text-align:center;font-weight:bold;z-index:5}
 #message{position:fixed;top:85px;left:50%;transform:translateX(-50%);background:#09243b;border:1px solid #2383b4;padding:10px 16px;border-radius:8px;display:none;z-index:20}
 #rightInfo{position:fixed;right:15px;bottom:15px;text-align:right;font-size:12px;line-height:1.8}
+#trafficInfo{position:fixed;right:15px;top:88px;text-align:right;font-size:11px;line-height:1.6;color:#d8ecfa}
 #garagePanel{
  position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);
  width:min(440px,92vw);background:#071827f5;border:1px solid #42caff;
@@ -109,6 +110,7 @@ body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial
 
 <div id="interaction"></div>
 <div id="message"></div>
+<div id="trafficInfo" class="panel">TRAFFIC: LOADING</div>
 
 <div id="garagePanel">
  <h2>GiB VEHICLE GARAGE</h2>
@@ -274,6 +276,27 @@ for(let i=-480;i<=480;i+=18){
 for(const side of [-1,1]){
  addBox(0,.08,side*14,1000,.16,3,sidewalkMat);
  addBox(side*14,.08,0,3,.16,1000,sidewalkMat);
+}
+
+/* BUILD 1.7 ROAD MARKINGS AND CROSSWALKS */
+const yellowRoadMat=mat(0xf3c84b);
+const laneWhiteMat=mat(0xe8edf0);
+for(let i=-480;i<=480;i+=16){
+ addBox(i,.095,-.22,7,.025,.12,yellowRoadMat);
+ addBox(i,.095,.22,7,.025,.12,yellowRoadMat);
+ addBox(i,.09,-7.6,5,.018,.12,laneWhiteMat);
+ addBox(i,.09,7.6,5,.018,.12,laneWhiteMat);
+ addBox(-7.6,.09,i,.12,.018,5,laneWhiteMat);
+ addBox(7.6,.09,i,.12,.018,5,laneWhiteMat);
+}
+for(const approach of [-1,1]){
+ for(let stripe=0;stripe<9;stripe++){
+  const offset=-8+stripe*2;
+  addBox(approach*11,.105,offset,.75,.025,1.05,laneWhiteMat);
+  addBox(offset,.105,approach*11,1.05,.025,.75,laneWhiteMat);
+ }
+ addBox(approach*15.1,.105,0,.22,.025,10,yellowRoadMat);
+ addBox(0,.105,approach*15.1,10,.025,.22,yellowRoadMat);
 }
 
 /* BUILDINGS */
@@ -562,6 +585,7 @@ function createPedestrian(id){
  rightShoe.position.set(.12,.13,-.04);
  person.add(rightShoe);
 
+ person.scale.setScalar(1.2);
  person.userData={leftArm,rightArm,leftLeg,rightLeg};
  scene.add(person);
  return person;
@@ -661,6 +685,23 @@ function updateSharedPedestrians(){
   }else{
    person.position.set(13.2,0,coordinate);
    person.rotation.y=direction>0?Math.PI:0;
+  }
+
+  if(!isDriving&&!isInsideBuilding){
+   const dx=person.position.x-player.position.x;
+   const dz=person.position.z-player.position.z;
+   const near=Math.hypot(dx,dz);
+   if(near<4.6&&near>.001){
+    const push=Math.min(1.8,(4.6-near)*.72);
+    if(npc.side<2){
+     const sideSign=npc.side===0?-1:1;
+     person.position.z=Math.max(-15.35,Math.min(15.35,person.position.z+sideSign*push));
+    }else{
+     const sideSign=npc.side===2?-1:1;
+     person.position.x=Math.max(-15.35,Math.min(15.35,person.position.x+sideSign*push));
+    }
+    person.rotation.y=Math.atan2(dx,dz);
+   }
   }
 
   const walk=Math.sin(time*6+npc.phase)*.45;
@@ -792,6 +833,141 @@ for(let i=0;i<14;i++){
  motorcycles.push(bike);
 }
 
+/* BUILD 1.7: TRAFFIC LIGHTS AND AUTONOMOUS CITY TRAFFIC */
+const trafficCars=[];
+const trafficInfo=document.getElementById("trafficInfo");
+const trafficClock={elapsed:0,phase:0};
+const trafficMaterials={
+ red:new THREE.MeshStandardMaterial({color:0xff2424,emissive:0x550000,emissiveIntensity:1.1}),
+ yellow:new THREE.MeshStandardMaterial({color:0xffcf36,emissive:0x553300,emissiveIntensity:.25}),
+ green:new THREE.MeshStandardMaterial({color:0x31e878,emissive:0x004d20,emissiveIntensity:.25}),
+ off:new THREE.MeshStandardMaterial({color:0x242a30,emissive:0x000000})
+};
+const signalHeads=[];
+function makeTrafficSignal(x,z,approach){
+ const poleMat=mat(0x303941,.55,.45);
+ const pole=new THREE.Mesh(new THREE.CylinderGeometry(.12,.16,5.4,8),poleMat);
+ pole.position.set(x,2.7,z);scene.add(pole);
+ const head=new THREE.Group();
+ addBox(0,0,0,.62,1.65,.5,mat(0x10171d,.5,.25),head);
+ const lamps=[];
+ for(let i=0;i<3;i++){
+  const lamp=new THREE.Mesh(new THREE.SphereGeometry(.19,12,10),trafficMaterials.off);
+  lamp.position.set(0,.52-i*.52,.28);head.add(lamp);lamps.push(lamp);
+ }
+ head.position.set(x,4.7,z);
+ head.rotation.y=approach;
+ scene.add(head);
+ signalHeads.push({lamps,axis:(approach===0||approach===Math.PI)?"x":"z",direction:approach===0?1:approach===Math.PI?-1:approach===Math.PI/2?1:-1});
+}
+makeTrafficSignal(-10, -10, Math.PI/2);
+makeTrafficSignal(10, 10, -Math.PI/2);
+makeTrafficSignal(-10, 10, 0);
+makeTrafficSignal(10, -10, Math.PI);
+
+function signalPhase(){
+ const t=trafficClock.elapsed%20;
+ if(t<8)return "x";
+ if(t<10)return "all-red-1";
+ if(t<18)return "z";
+ return "all-red-2";
+}
+function axisHasGreen(axis){return signalPhase()===axis}
+function updateTrafficLights(){
+ const phase=signalPhase();
+ for(const signal of signalHeads){
+  const green=phase===signal.axis;
+  const active=green?2:0;
+  signal.lamps.forEach((lamp,i)=>{
+   lamp.material=i===active?(i===0?trafficMaterials.red:i===1?trafficMaterials.yellow:trafficMaterials.green):trafficMaterials.off;
+  });
+ }
+ const label=phase==="x"?"EAST ↔ WEST GREEN":phase==="z"?"NORTH ↕ SOUTH GREEN":"ALL-RED SAFETY PHASE";
+ trafficInfo.textContent="TRAFFIC: "+label+" · "+Math.ceil(20-(trafficClock.elapsed%20))+"s";
+}
+function createTrafficCar(id){
+ const colors=[0xf0f2f4,0x2676bd,0xd83b42,0x272d35,0xe3b83e,0x34845d,0x8a58bb,0xd97832];
+ const car=createCar(colors[id%colors.length]);
+ car.userData.traffic=true;
+ car.userData.speed=0;
+ const axis=id%2===0?"x":"z";
+ const direction=(Math.floor(id/2)%2===0)?1:-1;
+ const lane=4.2;
+ const right=axis==="x"?{x:0,z:-direction*lane}:{x:direction*lane,z:0};
+ const coordinate=-440+((id*83)%850);
+ if(axis==="x")car.position.set(direction>0?coordinate:-coordinate,0,right.z);
+ else car.position.set(right.x,0,direction>0?coordinate:-coordinate);
+ const dx=axis==="x"?direction:0;
+ const dz=axis==="z"?direction:0;
+ car.rotation.y=Math.atan2(-dx,-dz);
+ car.userData.trafficState={axis,dx,dz,lane:4.2,turnAtJunction:(id%5===0?"left":id%7===0?"right":"straight"),turned:false,cruise:9.5+(id%4)*.8,turnCooldown:0};
+ cars.push(car);trafficCars.push(car);
+ return car;
+}
+for(let i=0;i<18;i++)createTrafficCar(i);
+
+function trafficCarAhead(car,dx,dz){
+ let nearest=Infinity;
+ for(const other of trafficCars){
+  if(other===car||!other.visible)continue;
+  const ox=other.position.x-car.position.x,oz=other.position.z-car.position.z;
+  const ahead=ox*dx+oz*dz;
+  const side=Math.abs(ox*dz-oz*dx);
+  if(ahead>0&&ahead<nearest&&side<2.5)nearest=ahead;
+ }
+ return nearest;
+}
+function setTrafficDirection(state,turn){
+ const oldX=state.dx,oldZ=state.dz;
+ let dx=oldX,dz=oldZ;
+ if(turn==="left"){dx=-oldZ;dz=oldX}
+ if(turn==="right"){dx=oldZ;dz=-oldX}
+ state.dx=dx;state.dz=dz;
+ state.axis=Math.abs(dx)>0?"x":"z";
+ state.lane=4.2;
+ const rightX=dz*state.lane,rightZ=-dx*state.lane;
+ state.pendingLane={x:rightX,z:rightZ};
+}
+function updateTraffic(delta){
+ trafficClock.elapsed+=delta;
+ updateTrafficLights();
+ for(const car of trafficCars){
+  const state=car.userData.trafficState;
+  let {dx,dz,axis}=state;
+  const coordinate=axis==="x"?car.position.x:car.position.z;
+  const approachDistance=Math.abs(coordinate)-15;
+  const green=axisHasGreen(axis);
+  let targetSpeed=state.cruise;
+  if(!green&&approachDistance<22&&approachDistance>0){
+   targetSpeed=approachDistance>3?Math.min(state.cruise,Math.max(0,(approachDistance-2)*1.6)):0;
+  }
+  const ahead=trafficCarAhead(car,dx,dz);
+  if(ahead<8)targetSpeed=Math.min(targetSpeed,Math.max(0,(ahead-3)*1.5));
+  state.speed=THREE.MathUtils.damp(car.userData.speed||0,targetSpeed,2.8,delta);
+  car.userData.speed=state.speed;
+  const move=state.speed*delta;
+  car.position.x+=dx*move;
+  car.position.z+=dz*move;
+  car.rotation.y=THREE.MathUtils.damp(car.rotation.y,Math.atan2(-dx,-dz),7,delta);
+  for(const wheel of car.userData.wheels)wheel.rotation.x-=move*.7;
+
+  const inJunction=Math.abs(car.position.x)<5&&Math.abs(car.position.z)<5;
+  if(inJunction&&!state.turned&&green&&state.turnAtJunction!=="straight"){
+   const turn=state.turnAtJunction;
+   setTrafficDirection(state,turn);
+   if(state.pendingLane){car.position.x=state.pendingLane.x;car.position.z=state.pendingLane.z;state.pendingLane=null}
+   state.turned=true;
+   car.rotation.y=Math.atan2(-state.dx,-state.dz);
+  }
+  if(Math.abs(car.position.x)>490||Math.abs(car.position.z)>490){
+   if(axis==="x")car.position.x=dx>0?-485:485;
+   else car.position.z=dz>0?-485:485;
+   state.turned=false;
+  }
+  if(Math.abs(car.position.x)>24||Math.abs(car.position.z)>24)state.turned=false;
+ }
+}
+
 /* VEHICLE COLLECTIONS */
 function allLocalVehicles(){return [...cars,...motorcycles]}
 function allRemoteVehicles(){return Object.values(remoteCars).filter(v=>v&&v.visible)}
@@ -835,6 +1011,13 @@ function vehicleOverlaps(x,z,rotation,vehicle,extra=.04){
 
 function playerBlocked(x,z,radius=.55,ignoreVehicle=null){
  if(collides(x,z,radius))return true;
+ if(!isDriving&&!isInsideBuilding){
+  for(const npc of pedestrians){
+   if(npc.downUntil>performance.now())continue;
+   const dx=x-npc.person.position.x,dz=z-npc.person.position.z;
+   if(dx*dx+dz*dz<(radius+.62)**2)return true;
+  }
+ }
  for(const vehicle of allVehicles()){
   if(!vehicle||!vehicle.visible||vehicle===ignoreVehicle)continue;
   const dx=x-vehicle.position.x,dz=z-vehicle.position.z;
@@ -870,7 +1053,7 @@ function parkedVehicleBlocked(vehicle,x,z){
 }
 
 function pushParkedVehicle(parked,moving,movingX,movingZ,dirX,dirZ){
- if(parked.userData.occupied)return false;
+ if(parked.userData.occupied||parked.userData.traffic)return false;
  let length=Math.hypot(dirX,dirZ);
  if(length<.001){
   dirX=Math.sin(moving.rotation.y);
@@ -1385,9 +1568,8 @@ function animate(){
  requestAnimationFrame(animate);
  const delta=Math.min(clock.getDelta(),.04);
 
+ updateTraffic(delta);
  updateSharedPedestrians();
-
- /* NEW: detect cars hitting pedestrians */
  detectPedestrianCollisions();
 
  impactMessageCooldown=Math.max(0,impactMessageCooldown-delta);
@@ -1439,7 +1621,7 @@ window.addEventListener("resize",()=>{
  renderer.setSize(innerWidth,innerHeight);
 });
 
-statusText.textContent="City loaded - Connecting...";
+statusText.textContent="Build 1.7 - Living New York · Connecting...";
 </script>
 </body>
 </html>
