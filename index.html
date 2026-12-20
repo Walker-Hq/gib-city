@@ -4,7 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GiB City - Build 1.7</title>
+<title>GiB City - Build 2.0 Living City & Enterable Buildings</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial,sans-serif}
@@ -80,7 +80,7 @@ body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial
  Mouse wheel — Zoom<br>
  Space — Jump<br>
  Shift — Run<br>
- E — Enter shop or nearby vehicle<br>
+ E — Enter nearby building or vehicle<br>
  G — Open vehicle garage<br>
  <hr style="border-color:#23445c">
  <b>DRIVING CARS</b><br>
@@ -104,8 +104,8 @@ body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial
  Select a vehicle to spawn it<br>
  Escape — Close garage<br>
  <hr style="border-color:#23445c">
- <b>INSIDE SHOP</b><br>
- F — Leave shop
+ <b>INSIDE BUILDINGS</b><br>
+ F — Leave building
 </div>
 
 <div id="interaction"></div>
@@ -208,6 +208,8 @@ let nearbyCar=null;
 let carSpeed=0;
 let isInsideBuilding=false;
 let nearbyBuilding=false;
+let nearbyBuildingRecord=null;
+let currentBuildingType="market";
 let outsidePosition=null;
 let nearbyGarage=false;
 let garageOpen=false;
@@ -219,7 +221,7 @@ const interiorX=2000,interiorZ=2000;
 let cameraYaw=0,cameraPitch=.28,cameraDistance=10;
 let mouseDown=false,lastMouseX=0,lastMouseY=0;
 let playerYVelocity=0,isJumping=false;
-let syncTimer=0,messageTimer=null;
+let syncTimer=0,messageTimer=null,pedestrianCollisionTimer=0;
 let impactShake=0,impactMessageCooldown=0;
 
 const keys={};
@@ -235,7 +237,7 @@ scene.fog=new THREE.Fog(0x87b9d5,180,650);
 const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,1200);
 const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:"high-performance"});
 renderer.setSize(innerWidth,innerHeight);
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.0));
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 game.appendChild(renderer.domElement);
 
@@ -302,14 +304,29 @@ for(const approach of [-1,1]){
 /* BUILDINGS */
 const windowMatrices=[];
 const windowDummy=new THREE.Object3D();
+const buildingDummy=new THREE.Object3D();
 const buildingColors=[0x8c969e,0xb3a18b,0x687d8d,0x9a8c83,0xc1b9a6,0x66766f];
+const buildingMatrices=buildingColors.map(()=>[]);
+const buildingRecords=[];
+const buildingSpatial=new Map();
+function buildingCellKey(x,z){return Math.floor(x/60)+","+Math.floor(z/60)}
+const buildingMaterials=buildingColors.map(color=>mat(color));
 
 function createBuilding(x,z){
  const w=12+Math.random()*9;
  const d=12+Math.random()*9;
  const h=12+Math.random()*48;
- const buildingMat=mat(buildingColors[Math.floor(Math.random()*buildingColors.length)]);
- addBox(x,h/2,z,w,h,d,buildingMat);
+ const record={x,z,w,d,h,index:buildingRecords.length};
+ buildingRecords.push(record);
+ const cell=buildingCellKey(x,z);
+ if(!buildingSpatial.has(cell))buildingSpatial.set(cell,[]);
+ buildingSpatial.get(cell).push(record);
+ const colorIndex=Math.floor(Math.random()*buildingColors.length);
+ buildingDummy.position.set(x,h/2,z);
+ buildingDummy.scale.set(w,h,d);
+ buildingDummy.rotation.set(0,0,0);
+ buildingDummy.updateMatrix();
+ buildingMatrices[colorIndex].push(buildingDummy.matrix.clone());
  solidObjects.push({type:"building",minX:x-w/2-1,maxX:x+w/2+1,minZ:z-d/2-1,maxZ:z+d/2+1});
  const floors=Math.max(2,Math.floor(h/4));
  const columns=Math.max(2,Math.floor(w/3));
@@ -339,32 +356,37 @@ function createBuilding(x,z){
  }
 }
 
-for(let x=-450;x<=450;x+=36){
- for(let z=-450;z<=450;z+=36){
+// Denser city blocks: keep the existing central avenues and add more buildings
+// in the surrounding blocks. Buildings remain instanced for rendering performance.
+for(let x=-450;x<=450;x+=30){
+ for(let z=-450;z<=450;z+=30){
   if(Math.abs(x)<27||Math.abs(z)<27)continue;
-  if(x===shopX&&z===shopZ)continue;
-  if(x===garageX&&z===garageZ)continue;
-  createBuilding(x+(Math.random()-.5)*5,z+(Math.random()-.5)*5);
+  if(Math.abs(x-shopX)<22&&Math.abs(z-shopZ)<22)continue;
+  if(Math.abs(x-garageX)<22&&Math.abs(z-garageZ)<22)continue;
+  createBuilding(x+(Math.random()-.5)*3,z+(Math.random()-.5)*3);
  }
 }
 
+const buildingGeometry=new THREE.BoxGeometry(1,1,1);
+for(let colorIndex=0;colorIndex<buildingMatrices.length;colorIndex++){
+ const matrices=buildingMatrices[colorIndex];
+ if(!matrices.length)continue;
+ const batch=new THREE.InstancedMesh(buildingGeometry,buildingMaterials[colorIndex],matrices.length);
+ for(let i=0;i<matrices.length;i++)batch.setMatrixAt(i,matrices[i]);
+ batch.instanceMatrix.needsUpdate=true;
+ batch.frustumCulled=true;
+ scene.add(batch);
+}
 const allWindows=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),windowMat,windowMatrices.length);
 for(let i=0;i<windowMatrices.length;i++)allWindows.setMatrixAt(i,windowMatrices[i]);
 allWindows.instanceMatrix.needsUpdate=true;
 allWindows.frustumCulled=true;
 scene.add(allWindows);
 
-/* TREES */
+/* TREES - batched into two instanced meshes to reduce draw calls */
+const treePositions=[];
 function createTree(x,z){
- const tree=new THREE.Group();
- tree.position.set(x,0,z);
- const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.25,.4,3,7),mat(0x62452c));
- trunk.position.y=1.5;
- tree.add(trunk);
- const leaves=new THREE.Mesh(new THREE.SphereGeometry(2.1,8,7),mat(0x236b3d));
- leaves.position.y=4;
- tree.add(leaves);
- scene.add(tree);
+ treePositions.push({x,z});
  solidObjects.push({type:"tree",x,z,radius:1.4});
 }
 for(let i=-420;i<=420;i+=35){
@@ -372,6 +394,19 @@ for(let i=-420;i<=420;i+=35){
  createTree(i,17);createTree(i,-17);
  createTree(17,i);createTree(-17,i);
 }
+const treeDummy=new THREE.Object3D();
+const treeTrunks=new THREE.InstancedMesh(new THREE.CylinderGeometry(.25,.4,3,7),mat(0x62452c),treePositions.length);
+const treeLeaves=new THREE.InstancedMesh(new THREE.SphereGeometry(2.1,8,7),mat(0x236b3d),treePositions.length);
+for(let i=0;i<treePositions.length;i++){
+ const {x,z}=treePositions[i];
+ treeDummy.position.set(x,1.5,z);treeDummy.scale.set(1,1,1);treeDummy.rotation.set(0,0,0);treeDummy.updateMatrix();
+ treeTrunks.setMatrixAt(i,treeDummy.matrix);
+ treeDummy.position.set(x,4,z);treeDummy.updateMatrix();
+ treeLeaves.setMatrixAt(i,treeDummy.matrix);
+}
+treeTrunks.instanceMatrix.needsUpdate=true;
+treeLeaves.instanceMatrix.needsUpdate=true;
+scene.add(treeTrunks,treeLeaves);
 
 /* SHOP */
 const shopWallMat=mat(0xc5b69d);
@@ -476,6 +511,7 @@ const counterMat=mat(0x4b3428);
 const interiorLightMat=new THREE.MeshStandardMaterial({color:0xffe6a8,emissive:0xffc45c,emissiveIntensity:.7});
 
 function createInterior(){
+ // Shared room shell. The furniture and occupants are rebuilt for each building type.
  addBox(0,.12,0,15,.24,15,interiorFloorMat,interiorGroup);
  addBox(0,4,7.5,15,8,.35,interiorWallMat,interiorGroup);
  addBox(-7.5,4,0,.35,8,15,interiorWallMat,interiorGroup);
@@ -484,36 +520,11 @@ function createInterior(){
  addBox(5,4,-7.5,5,8,.35,interiorWallMat,interiorGroup);
  addBox(0,7,-7.5,5,2,.35,interiorWallMat,interiorGroup);
  addBox(0,8,0,15,.25,15,interiorWallMat,interiorGroup);
- addBox(0,1.1,-1.5,7,1.1,1.2,counterMat,interiorGroup);
- addBox(0,1.72,-1.5,7.1,.12,1.3,shopTrimMat,interiorGroup);
- addSolidRect(interiorX-3.8,interiorX+3.8,interiorZ-2.3,interiorZ-.7);
- for(let i=0;i<3;i++){
-  const z=2+i*1.7;
-  addBox(-5,2.2,z,1.2,3.8,.5,shelfMat,interiorGroup);
-  addBox(-5,1.1,z,1.35,.12,.65,shopTrimMat,interiorGroup);
-  addBox(-5,2.3,z,1.35,.12,.65,shopTrimMat,interiorGroup);
-  addBox(-5,3.5,z,1.35,.12,.65,shopTrimMat,interiorGroup);
-  addSolidRect(interiorX-5.7,interiorX-4.3,interiorZ+z-.29,interiorZ+z+.29);
- }
- for(let i=0;i<3;i++){
-  const z=2+i*1.7;
-  addBox(5,2.2,z,1.2,3.8,.5,shelfMat,interiorGroup);
-  addBox(5,1.1,z,1.35,.12,.65,shopTrimMat,interiorGroup);
-  addBox(5,2.3,z,1.35,.12,.65,shopTrimMat,interiorGroup);
-  addBox(5,3.5,z,1.35,.12,.65,shopTrimMat,interiorGroup);
-  addSolidRect(interiorX+4.3,interiorX+5.7,interiorZ+z-.29,interiorZ+z+.29);
- }
- const productColors=[0xff5555,0x42caff,0xffd34e,0x59d68a,0xc47bff,0xffffff];
- for(let i=0;i<18;i++){
-  const side=i%2===0?-5:5;
-  const row=Math.floor(i/2)%3;
-  const level=Math.floor(i/6);
-  addBox(side,1.45+level*1.15,2+row*1.7,.45,.45,.4,mat(productColors[i%productColors.length]),interiorGroup);
- }
  for(const x of [-4,0,4])addBox(x,7.75,0,1.5,.08,1.5,interiorLightMat,interiorGroup);
  const light=new THREE.PointLight(0xffdca0,35,22);
  light.position.set(0,6,0);
  interiorGroup.add(light);
+ // Wall collision leaves the front doorway open.
  addSolidRect(interiorX-7.8,interiorX-7.2,interiorZ-7.8,interiorZ+7.8);
  addSolidRect(interiorX+7.2,interiorX+7.8,interiorZ-7.8,interiorZ+7.8);
  addSolidRect(interiorX-7.8,interiorX+7.8,interiorZ+7.2,interiorZ+7.8);
@@ -521,6 +532,27 @@ function createInterior(){
  addSolidRect(interiorX+2.5,interiorX+7.8,interiorZ-7.8,interiorZ-7.2);
 }
 createInterior();
+
+/* STATIC COLLISION GRID: check nearby cells instead of every city object */
+const SOLID_CELL_SIZE=36;
+const solidGrid=new Map();
+function solidCellKey(cx,cz){return cx+","+cz}
+function buildSolidGrid(){
+ for(const object of solidObjects){
+  const minX=object.type==="tree"?object.x-object.radius:object.minX;
+  const maxX=object.type==="tree"?object.x+object.radius:object.maxX;
+  const minZ=object.type==="tree"?object.z-object.radius:object.minZ;
+  const maxZ=object.type==="tree"?object.z+object.radius:object.maxZ;
+  for(let cx=Math.floor(minX/SOLID_CELL_SIZE);cx<=Math.floor(maxX/SOLID_CELL_SIZE);cx++){
+   for(let cz=Math.floor(minZ/SOLID_CELL_SIZE);cz<=Math.floor(maxZ/SOLID_CELL_SIZE);cz++){
+    const key=solidCellKey(cx,cz);
+    if(!solidGrid.has(key))solidGrid.set(key,[]);
+    solidGrid.get(key).push(object);
+   }
+  }
+ }
+}
+buildSolidGrid();
 
 /* PLAYER CHARACTER */
 function createCharacter(color=0x20aaff){
@@ -591,6 +623,112 @@ function createPedestrian(id){
  return person;
 }
 
+/* BUILDING-SPECIFIC INDOOR LIFE */
+const indoorActors=[];
+const indoorLifeGroup=new THREE.Group();
+interiorGroup.add(indoorLifeGroup);
+let indoorActorsCreated=false;
+let indoorRoutineTime=0;
+const indoorThemes={
+ bank:{title:"GiB CITY BANK",roles:["Bank attendant","Security officer","Customer","Customer","Bank clerk","Customer"]},
+ market:{title:"GiB CITY MARKET",roles:["Market vendor","Fruit seller","Hotdog seller","Customer","Customer","Customer"]},
+ office:{title:"CITY BUSINESS OFFICE",roles:["Office manager","Receptionist","Employee","Employee","Visitor","Employee"]},
+ cafe:{title:"CITY CAFE",roles:["Cafe worker","Cook","Waiter","Customer","Customer","Customer"]},
+ apartment:{title:"RESIDENTIAL LOBBY",roles:["Building manager","Receptionist","Resident","Resident","Visitor","Resident"]},
+ clinic:{title:"CITY HEALTH CLINIC",roles:["Receptionist","Nurse","Doctor","Patient","Patient","Nurse"]}
+};
+function addIndoorFurniture(x,y,z,w,h,d,color){
+ const material=mat(color);
+ addBox(x,y,z,w,h,d,material,indoorLifeGroup);
+}
+function addIndoorSign(label){
+ const canvas=document.createElement("canvas");canvas.width=512;canvas.height=128;
+ const ctx=canvas.getContext("2d");ctx.fillStyle="#102d43";ctx.fillRect(0,0,512,128);
+ ctx.fillStyle="#f3f8ff";ctx.font="bold 42px Arial";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(label,256,66);
+ const sign=new THREE.Mesh(new THREE.PlaneGeometry(7,1.75),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(canvas),side:THREE.DoubleSide}));
+ sign.position.set(0,5.7,-7.25);sign.rotation.y=Math.PI;indoorLifeGroup.add(sign);
+}
+function buildIndoorLife(){
+ indoorLifeGroup.clear();
+ const type=currentBuildingType||"market";
+ const theme=indoorThemes[type]||indoorThemes.market;
+ addIndoorSign(theme.title);
+ const wood=0x60432f,steel=0x9baab2,blue=0x245777,green=0x39845c,red=0xb83d3d,gold=0xe0ae43;
+ if(type==="bank"){
+  addIndoorFurniture(0,1.05,-4.6,10,.95,1.1,blue);addIndoorFurniture(0,1.58,-4.6,10,.12,1.2,steel);
+  addIndoorFurniture(-4,2.1,-6.2,2.2,2.8,.3,wood);addIndoorFurniture(4,2.1,-6.2,2.2,2.8,.3,wood);
+  addIndoorFurniture(0,.65,2.8,7,.65,1.2,wood);
+  for(let i=0;i<3;i++)addIndoorFurniture(-3+i*3,1.4,2.8,1.2,.12,1.25,gold);
+ }else if(type==="market"){
+  for(let i=0;i<3;i++){
+   addIndoorFurniture(-4+i*4,1.05,-4.5,3.1,1.05,1.2,wood);
+   addIndoorFurniture(-4+i*4,1.62,-4.5,3.2,.12,1.25,steel);
+   for(let j=0;j<3;j++)addIndoorFurniture(-5+i*4+j,2.05,-4.5,.48,.42,.5,[0xe65b4f,0x56a85e,0xe4bd49][j],);
+  }
+  // Hotdog cart and food display.
+  addIndoorFurniture(5,1,-1,3,1,2,red);addIndoorFurniture(5,1.58,-1,3.1,.12,2.1,steel);
+  for(let i=0;i<4;i++){addIndoorFurniture(3.9+i*.7,1.85,-1,.55,.22,.55,gold);addIndoorFurniture(3.9+i*.7,2.05,-1,.45,.16,.45,red)}
+ }else if(type==="office"){
+  for(const x of [-4,0,4]){addIndoorFurniture(x,.75,-2,2.6,.18,1.4,wood);addIndoorFurniture(x,1.5,-2,.12,1.5,.12,steel);addIndoorFurniture(x,.45,1.6,1.2,.9,1.1,blue)}
+  addIndoorFurniture(0,1.2,-5.8,8,1.1,.8,wood);addIndoorFurniture(0,1.8,-5.8,8,.12,.85,steel);
+ }else if(type==="cafe"){
+  addIndoorFurniture(0,1,-5.2,7,1,1.1,wood);addIndoorFurniture(0,1.55,-5.2,7.1,.12,1.2,steel);
+  for(const x of [-4,0,4]){addIndoorFurniture(x,.85,1.2,1.7,.16,1.7,wood);addIndoorFurniture(x-1.1,.48,1.2,.55,.9,.55,blue);addIndoorFurniture(x+1.1,.48,1.2,.55,.9,.55,blue)}
+ }else if(type==="apartment"){
+  addIndoorFurniture(0,.8,-5.3,8,1.6,1.1,blue);addIndoorFurniture(0,1.65,-5.3,8.1,.12,1.2,steel);
+  addIndoorFurniture(-4,1.1,2.5,2.2,1.1,1.1,wood);addIndoorFurniture(4,1.1,2.5,2.2,1.1,1.1,wood);
+  addIndoorFurniture(0,1.5,0,2.2,3,.25,green);
+ }else if(type==="clinic"){
+  addIndoorFurniture(0,1,-5.2,9,1,1.1,green);addIndoorFurniture(0,1.55,-5.2,9.1,.12,1.2,steel);
+  for(const x of [-3,3]){addIndoorFurniture(x,.55,2,2.2,1.1,3,0xd9e5eb);addIndoorFurniture(x,1.15,2,2.25,.12,3.05,blue)}
+  addIndoorFurniture(0,1.5,3.8,2.8,2.8,.25,0xd9e5eb);
+ }
+ const actorPositions=[[-4.8,-3.1],[-1.8,-3.1],[2.2,-3.1],[4.8,1.8],[-2,2.7],[1,3.6]];
+ if(!indoorActorsCreated){
+  for(let i=0;i<6;i++){
+   const person=createPedestrian(100+i);indoorActors.push(person);
+  }
+  indoorActorsCreated=true;
+ }
+ indoorActors.forEach((person,i)=>{
+  const [x,z]=actorPositions[i];
+  person.position.set(interiorX+x,0,interiorZ+z);
+  person.rotation.y=i<3?Math.PI:0;
+  person.visible=true;
+  person.userData.indoorRole=theme.roles[i];
+  person.userData.indoorPhase=i*1.7;
+  person.userData.indoorBaseX=x;person.userData.indoorBaseZ=z;
+  person.userData.indoorCustomer=i>=3;
+ });
+ // Customers at the market/cafe carry food; the small prop is deliberately visible.
+ if(type==="market"||type==="cafe"){
+  for(const [x,z] of [[-2,2.7],[1,3.6]]){
+   const dog=new THREE.Group();
+   const bun=new THREE.Mesh(new THREE.CapsuleGeometry(.12,.48,3,8),mat(0xd68b35));bun.rotation.z=Math.PI/2;dog.add(bun);
+   const sausage=new THREE.Mesh(new THREE.CapsuleGeometry(.065,.42,3,8),mat(0xb83d3d));sausage.rotation.z=Math.PI/2;sausage.position.y=.1;dog.add(sausage);
+   dog.position.set(x+.35,1.15,z-.15);indoorLifeGroup.add(dog);
+  }
+ }
+ indoorRoutineTime=0;
+}
+function updateIndoorLife(){
+ if(!isInsideBuilding)return;
+ indoorRoutineTime=performance.now()*.001;
+ const t=indoorRoutineTime;
+ for(let i=0;i<indoorActors.length;i++){
+  const p=indoorActors[i],phase=p.userData.indoorPhase||0;
+  p.userData.leftArm.rotation.x=Math.sin(t*1.8+phase)*.32;
+  p.userData.rightArm.rotation.x=Math.cos(t*1.5+phase)*.28;
+  if(p.userData.indoorCustomer){
+   // Customers browse/wait, then make small movements while eating or talking.
+   const drift=Math.sin(t*.55+phase)*.35;
+   p.position.x=interiorX+p.userData.indoorBaseX+drift;
+   p.position.y=Math.max(0,Math.sin(t*2+phase)*.025);
+  }else{
+   p.position.y=0;
+  }
+ }
+}
 function createSharedPedestrians(){
  const peoplePerSide=12;
  let id=0;
@@ -836,7 +974,7 @@ for(let i=0;i<14;i++){
 /* BUILD 1.7: TRAFFIC LIGHTS AND AUTONOMOUS CITY TRAFFIC */
 const trafficCars=[];
 const trafficInfo=document.getElementById("trafficInfo");
-const trafficClock={elapsed:0,phase:0};
+const trafficClock={elapsed:0,phase:0,lastUiSecond:-1,lastUiPhase:null};
 const trafficMaterials={
  red:new THREE.MeshStandardMaterial({color:0xff2424,emissive:0x550000,emissiveIntensity:1.1}),
  yellow:new THREE.MeshStandardMaterial({color:0xffcf36,emissive:0x553300,emissiveIntensity:.25}),
@@ -875,15 +1013,22 @@ function signalPhase(){
 function axisHasGreen(axis){return signalPhase()===axis}
 function updateTrafficLights(){
  const phase=signalPhase();
- for(const signal of signalHeads){
-  const green=phase===signal.axis;
-  const active=green?2:0;
-  signal.lamps.forEach((lamp,i)=>{
-   lamp.material=i===active?(i===0?trafficMaterials.red:i===1?trafficMaterials.yellow:trafficMaterials.green):trafficMaterials.off;
-  });
+ if(phase!==trafficClock.lastUiPhase){
+  for(const signal of signalHeads){
+   const green=phase===signal.axis;
+   const active=green?2:0;
+   signal.lamps.forEach((lamp,i)=>{
+    lamp.material=i===active?(i===0?trafficMaterials.red:i===1?trafficMaterials.yellow:trafficMaterials.green):trafficMaterials.off;
+   });
+  }
+  trafficClock.lastUiPhase=phase;
  }
- const label=phase==="x"?"EAST ↔ WEST GREEN":phase==="z"?"NORTH ↕ SOUTH GREEN":"ALL-RED SAFETY PHASE";
- trafficInfo.textContent="TRAFFIC: "+label+" · "+Math.ceil(20-(trafficClock.elapsed%20))+"s";
+ const second=Math.ceil(20-(trafficClock.elapsed%20));
+ if(second!==trafficClock.lastUiSecond){
+  const label=phase==="x"?"EAST ↔ WEST GREEN":phase==="z"?"NORTH ↕ SOUTH GREEN":"ALL-RED SAFETY PHASE";
+  trafficInfo.textContent="TRAFFIC: "+label+" · "+second+"s";
+  trafficClock.lastUiSecond=second;
+ }
 }
 function createTrafficCar(id){
  const colors=[0xf0f2f4,0x2676bd,0xd83b42,0x272d35,0xe3b83e,0x34845d,0x8a58bb,0xd97832];
@@ -938,6 +1083,7 @@ function updateTraffic(delta){
   const approachDistance=Math.abs(coordinate)-15;
   const green=axisHasGreen(axis);
   let targetSpeed=state.cruise;
+  if(state.brakeUntil&&performance.now()<state.brakeUntil)targetSpeed=0;
   if(!green&&approachDistance<22&&approachDistance>0){
    targetSpeed=approachDistance>3?Math.min(state.cruise,Math.max(0,(approachDistance-2)*1.6)):0;
   }
@@ -946,10 +1092,49 @@ function updateTraffic(delta){
   state.speed=THREE.MathUtils.damp(car.userData.speed||0,targetSpeed,2.8,delta);
   car.userData.speed=state.speed;
   const move=state.speed*delta;
-  car.position.x+=dx*move;
-  car.position.z+=dz*move;
+  car.userData.previousPosition={x:car.position.x,z:car.position.z};
+  // Traffic cars stop briefly when their next step would hit a building,
+  // tree, parked/player vehicle, motorcycle, or another traffic car.
+  // They retry after the pause, so a temporary obstruction does not freeze them forever.
+  const nextX=car.position.x+dx*move;
+  const nextZ=car.position.z+dz*move;
+  let blocked=collides(nextX,nextZ,vehicleRadius(car)*.72);
+  if(!blocked){
+   for(const other of allLocalVehicles()){
+    if(other===car||!other.visible)continue;
+    if(vehicleOverlaps(nextX,nextZ,car.rotation.y,other,.12)){blocked=true;break;}
+   }
+  }
+  if(!blocked){
+   for(const other of allRemoteVehicles()){
+    if(other===car)continue;
+    if(vehicleOverlaps(nextX,nextZ,car.rotation.y,other,.12)){blocked=true;break;}
+   }
+  }
+  // Give pedestrians room to move; if a car reaches one, the existing
+  // knock-down/recovery system handles the reaction and traffic pauses briefly.
+  if(!blocked&&move>.015){
+   for(const npc of pedestrians){
+    if(npc.downUntil>performance.now())continue;
+    const px=npc.person.position.x-nextX,pz=npc.person.position.z-nextZ;
+    if(px*px+pz*pz<2.0*2.0){
+     knockPedestrian(npc,car);
+     blocked=true;
+     break;
+    }
+   }
+  }
+  if(blocked){
+   state.speed=0;
+   car.userData.speed=0;
+   state.brakeUntil=performance.now()+950;
+  }else{
+   car.position.x=nextX;
+   car.position.z=nextZ;
+  }
   car.rotation.y=THREE.MathUtils.damp(car.rotation.y,Math.atan2(-dx,-dz),7,delta);
-  for(const wheel of car.userData.wheels)wheel.rotation.x-=move*.7;
+  const actualMove=blocked?0:move;
+  for(const wheel of car.userData.wheels)wheel.rotation.x-=actualMove*.7;
 
   const inJunction=Math.abs(car.position.x)<5&&Math.abs(car.position.z)<5;
   if(inJunction&&!state.turned&&green&&state.turnAtJunction!=="straight"){
@@ -975,15 +1160,26 @@ function allVehicles(){return [...allLocalVehicles(),...allRemoteVehicles()]}
 
 /* WORLD COLLISION */
 function collides(x,z,radius=.85){
- for(const o of solidObjects){
-  if(o.type==="tree"){
-   const dx=x-o.x,dz=z-o.z;
-   if(dx*dx+dz*dz<(radius+o.radius)**2)return true;
-  }else{
-   const cx=Math.max(o.minX,Math.min(x,o.maxX));
-   const cz=Math.max(o.minZ,Math.min(z,o.maxZ));
-   const dx=x-cx,dz=z-cz;
-   if(dx*dx+dz*dz<radius*radius)return true;
+ const minCX=Math.floor((x-radius)/SOLID_CELL_SIZE);
+ const maxCX=Math.floor((x+radius)/SOLID_CELL_SIZE);
+ const minCZ=Math.floor((z-radius)/SOLID_CELL_SIZE);
+ const maxCZ=Math.floor((z+radius)/SOLID_CELL_SIZE);
+ const checked=new Set();
+ for(let cx=minCX;cx<=maxCX;cx++)for(let cz=minCZ;cz<=maxCZ;cz++){
+  const nearby=solidGrid.get(solidCellKey(cx,cz));
+  if(!nearby)continue;
+  for(const o of nearby){
+   if(checked.has(o))continue;
+   checked.add(o);
+   if(o.type==="tree"){
+    const dx=x-o.x,dz=z-o.z;
+    if(dx*dx+dz*dz<(radius+o.radius)**2)return true;
+   }else{
+    const px=Math.max(o.minX,Math.min(x,o.maxX));
+    const pz=Math.max(o.minZ,Math.min(z,o.maxZ));
+    const dx=x-px,dz=z-pz;
+    if(dx*dx+dz*dz<radius*radius)return true;
+   }
   }
  }
  return false;
@@ -1097,6 +1293,14 @@ function tryMoveVehicle(moving,newX,newZ){
     registerImpact(1);
     return false;
    }
+   // Moving traffic cars are occupied NPC vehicles: stop the player's car and
+   // brake the traffic car. Never transfer control or make an NPC exit its car.
+   if(other.userData.traffic){
+    other.userData.speed=0;
+    if(other.userData.trafficState)other.userData.trafficState.brakeUntil=performance.now()+1100;
+    registerImpact(1);
+    return false;
+   }
    const pushX=other.position.x-testX,pushZ=other.position.z-testZ;
    if(!pushParkedVehicle(other,moving,testX,testZ,pushX,pushZ)){
     registerImpact(1);
@@ -1116,21 +1320,26 @@ function tryMoveVehicle(moving,newX,newZ){
 }
 
 /* NEW: CAR AND PEDESTRIAN COLLISIONS */
+function pointSegmentDistanceSquared(px,pz,ax,az,bx,bz){
+ const vx=bx-ax,vz=bz-az;
+ const lengthSq=vx*vx+vz*vz;
+ if(lengthSq<.0001){const dx=px-ax,dz=pz-az;return dx*dx+dz*dz}
+ const t=THREE.MathUtils.clamp(((px-ax)*vx+(pz-az)*vz)/lengthSq,0,1);
+ const dx=px-(ax+vx*t),dz=pz-(az+vz*t);
+ return dx*dx+dz*dz;
+}
 function detectPedestrianCollisions(){
  const now=performance.now();
- const movingCars=allVehicles().filter(vehicle=>
-  vehicle&&vehicle.visible&&
-  vehicle.userData.vehicleType==="car"&&
-  Math.abs(vehicle.userData.speed||0)>3
- );
-
- for(const vehicle of movingCars){
+ for(const vehicle of allVehicles()){
+  if(!vehicle||!vehicle.visible||vehicle.userData.vehicleType!=="car")continue;
+  if(Math.abs(vehicle.userData.speed||0)<2.2)continue;
+  const previous=vehicle.userData.previousPosition||vehicle.position;
+  const ax=previous.x,az=previous.z,bx=vehicle.position.x,bz=vehicle.position.z;
   for(const npc of pedestrians){
    if(npc.downUntil>now||now<npc.lastKnock+4500)continue;
-   const dx=vehicle.position.x-npc.person.position.x;
-   const dz=vehicle.position.z-npc.person.position.z;
-   const distance=Math.hypot(dx,dz);
-   if(distance<2.25){
+   const px=npc.person.position.x,pz=npc.person.position.z;
+   // The swept segment catches pedestrians even when a car moves between collision checks.
+   if(pointSegmentDistanceSquared(px,pz,ax,az,bx,bz)<2.15*2.15){
     knockPedestrian(npc,vehicle);
    }
   }
@@ -1234,7 +1443,28 @@ renderer.domElement.addEventListener("wheel",e=>{
 /* NEARBY PLACES */
 function findNearbyBuilding(){
  if(isInsideBuilding||isDriving)return false;
- return Math.hypot(player.position.x-shopX,player.position.z-(shopZ-8.5))<5.5;
+ // The original GiB Market remains a dedicated entrance. All generated buildings
+ // also get a usable entrance zone along their nearest exterior wall.
+ const sx=player.position.x-shopX,sz=player.position.z-(shopZ-8.5);
+ if(Math.hypot(sx,sz)<5.5){nearbyBuildingRecord={type:"market",x:shopX,z:shopZ,index:-1};return true;}
+ let best=null,bestGap=3.4;
+ const cx=Math.floor(player.position.x/60),cz=Math.floor(player.position.z/60);
+ const nearbyRecords=[];
+ for(let ox=-1;ox<=1;ox++)for(let oz=-1;oz<=1;oz++){
+  const bucket=buildingSpatial.get((cx+ox)+","+(cz+oz));
+  if(bucket)nearbyRecords.push(...bucket);
+ }
+ for(const b of nearbyRecords){
+  const dx=Math.max(Math.abs(player.position.x-b.x)-b.w/2,0);
+  const dz=Math.max(Math.abs(player.position.z-b.z)-b.d/2,0);
+  const gap=Math.hypot(dx,dz);
+  if(gap<bestGap){bestGap=gap;best=b;}
+ }
+ if(!best){nearbyBuildingRecord=null;return false;}
+ const types=["bank","market","office","cafe","apartment","clinic"];
+ const type=types[Math.floor(seededValue(best.index+811)*types.length)];
+ nearbyBuildingRecord={...best,type};
+ return true;
 }
 function findNearbyGarage(){
  if(isInsideBuilding||isDriving)return false;
@@ -1244,12 +1474,15 @@ function findNearbyGarage(){
 function enterBuilding(){
  if(isDriving||isInsideBuilding||!nearbyBuilding)return;
  outsidePosition={x:player.position.x,z:player.position.z};
+ currentBuildingType=nearbyBuildingRecord?.type||"market";
  isInsideBuilding=true;
+ buildIndoorLife();
  player.position.set(interiorX,0,interiorZ+2);
  player.rotation.y=Math.PI;
  cameraYaw=0;cameraPitch=.28;cameraDistance=3.2;
  nearbyCar=null;nearbyBuilding=false;
- showMessage("Welcome to GiB Market!");
+ const names={bank:"GiB Bank — attendant is working",market:"GiB Market — vendors are serving customers",office:"Office — staff are working",cafe:"Cafe — customers are eating",apartment:"Apartment lobby — residents are around",clinic:"Clinic — reception is open"};
+ showMessage("Entered: "+(names[currentBuildingType]||"Building interior"));
  updateMode();
 }
 function exitBuilding(){
@@ -1259,7 +1492,7 @@ function exitBuilding(){
  player.position.set(returnX,0,shopZ-10);
  outsidePosition=null;
  cameraYaw=0;cameraDistance=10;
- showMessage("You left GiB Market.");
+ showMessage("You left the building.");
  updateMode();
 }
 
@@ -1387,6 +1620,7 @@ function driveCar(delta){
    }
   }
  }
+ currentCar.userData.previousPosition={x:currentCar.position.x,z:currentCar.position.z};
  const forward=new THREE.Vector3(-Math.sin(currentCar.rotation.y),0,-Math.cos(currentCar.rotation.y));
  const nx=currentCar.position.x+forward.x*carSpeed*delta;
  const nz=currentCar.position.z+forward.z*carSpeed*delta;
@@ -1399,6 +1633,7 @@ function driveCar(delta){
 const cameraTarget=new THREE.Vector3();
 const cameraForward=new THREE.Vector3();
 const cameraOffset=new THREE.Vector3();
+const desiredCameraPosition=new THREE.Vector3();
 
 function updateCamera(delta){
  const target=isDriving&&currentCar?currentCar.position:player.position;
@@ -1414,8 +1649,8 @@ function updateCamera(delta){
   cameraTarget.set(target.x,target.y+1.4,target.z);
   cameraOffset.set(Math.sin(cameraYaw)*cameraDistance,4+cameraPitch*7,Math.cos(cameraYaw)*cameraDistance);
  }
- const desired=cameraTarget.clone().add(cameraOffset);
- camera.position.lerp(desired,Math.min(1,delta*6));
+ desiredCameraPosition.copy(cameraTarget).add(cameraOffset);
+ camera.position.lerp(desiredCameraPosition,Math.min(1,delta*6));
  if(impactShake>0){
   camera.position.x+=(Math.random()-.5)*impactShake;
   camera.position.y+=(Math.random()-.5)*impactShake;
@@ -1566,16 +1801,22 @@ citySelect.addEventListener("change",async()=>{
 /* MAIN LOOP */
 function animate(){
  requestAnimationFrame(animate);
- const delta=Math.min(clock.getDelta(),.04);
+ const delta=Math.min(clock.getDelta(),.033);
 
  updateTraffic(delta);
  updateSharedPedestrians();
- detectPedestrianCollisions();
-
+ updateIndoorLife();
  impactMessageCooldown=Math.max(0,impactMessageCooldown-delta);
 
  if(isDriving)driveCar(delta);
  else movePlayer(delta);
+
+ // Check after movement so every moving car (player or NPC) can knock down pedestrians.
+ pedestrianCollisionTimer+=delta;
+ if(pedestrianCollisionTimer>=.08){
+  pedestrianCollisionTimer=0;
+  detectPedestrianCollisions();
+ }
 
  nearbyBuilding=!isDriving&&!isInsideBuilding?findNearbyBuilding():false;
  nearbyGarage=!isDriving&&!isInsideBuilding?findNearbyGarage():false;
@@ -1585,10 +1826,11 @@ function animate(){
   interaction.style.display="none";
  }else if(isInsideBuilding){
   interaction.style.display="block";
-  interaction.textContent="Press F to leave GiB Market";
+  interaction.textContent="Press F to leave "+currentBuildingType;
  }else if(nearbyBuilding){
   interaction.style.display="block";
-  interaction.textContent="Press E to enter GiB Market";
+  const label=nearbyBuildingRecord?.type||"building";
+  interaction.textContent="Press E to enter "+label;
  }else if(nearbyGarage){
   interaction.style.display="block";
   interaction.textContent="Press G to open GiB Garage";
@@ -1621,7 +1863,7 @@ window.addEventListener("resize",()=>{
  renderer.setSize(innerWidth,innerHeight);
 });
 
-statusText.textContent="Build 1.7 - Living New York · Connecting...";
+statusText.textContent="Build 1.9 Dense City + Traffic Collision Upgrade · Connecting...";
 </script>
 </body>
 </html>
