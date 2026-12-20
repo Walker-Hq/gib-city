@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GiB City - Build 2.0 Living City & Enterable Buildings</title>
+<title>GiB City - Build 2.1 NYC Graphics & Vehicles</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial,sans-serif}
@@ -126,11 +126,15 @@ body{margin:0;overflow:hidden;background:#07111e;color:#eaf5ff;font-family:Arial
  <p>Choose a vehicle. Your selected vehicle will appear outside the garage.</p>
  <button class="garageOption" id="spawnCar">
   🚘 Spawn a car
-  <small>Four wheels · Standard city vehicle · TEST GARAGE</small>
+  <small>Four wheels · Standard city vehicle · SYNCED</small>
+ </button>
+ <button class="garageOption" id="spawnTaxi">
+  🚕 Spawn NYC Yellow Cab
+  <small>Classic taxi · Rooftop sign · SYNCED</small>
  </button>
  <button class="garageOption" id="spawnBike">
   🏍️ Spawn a motorcycle
-  <small>Two wheels · Motorcycle vehicle · TEST GARAGE</small>
+  <small>Two wheels · Fast city bike · SYNCED</small>
  </button>
  <button id="closeGarage">CLOSE GARAGE</button>
 </div>
@@ -178,6 +182,7 @@ let myUid=null;
 let unsubs=[];
 let remoteAvatars={};
 let remoteVehicles={};
+let starterVehicles=[];
 let dropMeshes={};
 let glassesOn=false;
 
@@ -230,7 +235,7 @@ const garageX=-36,garageZ=36;
 const shopX=36,shopZ=36;
 const interiorX=2000,interiorZ=2000;
 
-let cameraYaw=0,cameraPitch=.28,cameraDistance=10;
+let cameraYaw=0,cameraPitch=.26,cameraDistance=10;
 let mouseDown=false,lastMouseX=0,lastMouseY=0;
 let playerYVelocity=0,isJumping=false;
 let syncTimer=0,messageTimer=null;
@@ -243,29 +248,82 @@ const cars=[];
 const motorcycles=[];
 
 const scene=new THREE.Scene();
-scene.background=new THREE.Color(0x87b9d5);
-scene.fog=new THREE.Fog(0x87b9d5,180,650);
+scene.background=new THREE.Color(0x5a7fa6);
+scene.fog=new THREE.Fog(0xd8a888,160,620);
 
 const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,1200);
-const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:"high-performance"});
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"high-performance"});
 renderer.setSize(innerWidth,innerHeight);
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.0));
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));
 renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.08;
 game.appendChild(renderer.domElement);
 
-scene.add(new THREE.HemisphereLight(0xc5e5ff,0x34402b,2));
-const sun=new THREE.DirectionalLight(0xffffff,2.1);
-sun.position.set(-100,180,80);
+/* NYC GOLDEN HOUR SKY DOME */
+const skyCanvas=document.createElement("canvas");
+skyCanvas.width=2;skyCanvas.height=256;
+const skyCtx=skyCanvas.getContext("2d");
+const skyGrad=skyCtx.createLinearGradient(0,0,0,256);
+skyGrad.addColorStop(0,"#1c3f6e");
+skyGrad.addColorStop(0.42,"#5f8bb8");
+skyGrad.addColorStop(0.72,"#e8a87c");
+skyGrad.addColorStop(1,"#f2c9a0");
+skyCtx.fillStyle=skyGrad;
+skyCtx.fillRect(0,0,2,256);
+const skyTex=new THREE.CanvasTexture(skyCanvas);
+const skyDome=new THREE.Mesh(
+ new THREE.SphereGeometry(900,16,12),
+ new THREE.MeshBasicMaterial({map:skyTex,side:THREE.BackSide,fog:false})
+);
+scene.add(skyDome);
+
+scene.add(new THREE.HemisphereLight(0xffdfc2,0x2e3540,1.65));
+const sun=new THREE.DirectionalLight(0xffd7a8,2.4);
+sun.position.set(-160,120,110);
 scene.add(sun);
 
 const mat=(color,roughness=.8,metalness=0)=>
  new THREE.MeshStandardMaterial({color,roughness,metalness});
 
-const grassMat=mat(0x4d7651);
-const roadMat=mat(0x252c34);
-const sidewalkMat=mat(0x92999b);
+/* PROCEDURAL TEXTURES (ASPHALT & SIDEWALK) */
+function makeAsphaltTexture(){
+ const c=document.createElement("canvas");
+ c.width=256;c.height=256;
+ const ctx=c.getContext("2d");
+ ctx.fillStyle="#2a2f36";
+ ctx.fillRect(0,0,256,256);
+ for(let i=0;i<5000;i++){
+  const v=32+Math.floor(Math.random()*28);
+  ctx.fillStyle=`rgb(${v},${v+2},${v+5})`;
+  ctx.fillRect(Math.random()*256,Math.random()*256,2,2);
+ }
+ const t=new THREE.CanvasTexture(c);
+ t.wrapS=t.wrapT=THREE.RepeatWrapping;
+ t.repeat.set(40,40);
+ return t;
+}
+function makeSidewalkTexture(){
+ const c=document.createElement("canvas");
+ c.width=128;c.height=128;
+ const ctx=c.getContext("2d");
+ ctx.fillStyle="#9da3a8";
+ ctx.fillRect(0,0,128,128);
+ ctx.strokeStyle="#7a8086";
+ ctx.lineWidth=3;
+ ctx.strokeRect(0,0,64,64);ctx.strokeRect(64,0,64,64);
+ ctx.strokeRect(0,64,64,64);ctx.strokeRect(64,64,64,64);
+ const t=new THREE.CanvasTexture(c);
+ t.wrapS=t.wrapT=THREE.RepeatWrapping;
+ t.repeat.set(60,60);
+ return t;
+}
+
+const grassMat=mat(0x436345,.95,0);
+const roadMat=new THREE.MeshStandardMaterial({map:makeAsphaltTexture(),roughness:.88,metalness:.06});
+const sidewalkMat=new THREE.MeshStandardMaterial({map:makeSidewalkTexture(),roughness:.9,metalness:0});
 const whiteMat=mat(0xffffff);
-const windowMat=new THREE.MeshStandardMaterial({color:0x8bd5ed,metalness:.35,roughness:.25});
+const windowMat=new THREE.MeshStandardMaterial({color:0xa8dcf2,metalness:.65,roughness:.18});
 
 function addBox(x,y,z,w,h,d,material,group=scene){
  const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);
@@ -313,16 +371,18 @@ for(const approach of [-1,1]){
  addBox(0,.105,approach*15.1,10,.025,.22,yellowRoadMat);
 }
 
-/* BUILDINGS */
+/* BUILDINGS + ROOFTOP WATER TOWERS / LEDGES */
 const windowMatrices=[];
+const rooftopMatrices=[];
 const windowDummy=new THREE.Object3D();
 const buildingDummy=new THREE.Object3D();
-const buildingColors=[0x8c969e,0xb3a18b,0x687d8d,0x9a8c83,0xc1b9a6,0x66766f];
+const roofDummy=new THREE.Object3D();
+const buildingColors=[0x8c969e,0x9e715b,0x5c7285,0x8f837a,0xb8b09d,0x5a686e];
 const buildingMatrices=buildingColors.map(()=>[]);
 const buildingRecords=[];
 const buildingSpatial=new Map();
 function buildingCellKey(x,z){return Math.floor(x/60)+","+Math.floor(z/60)}
-const buildingMaterials=buildingColors.map(color=>mat(color));
+const buildingMaterials=buildingColors.map(color=>mat(color,.72,.12));
 
 function createBuilding(x,z){
  const w=12+Math.random()*9;
@@ -340,6 +400,16 @@ function createBuilding(x,z){
  buildingDummy.updateMatrix();
  buildingMatrices[colorIndex].push(buildingDummy.matrix.clone());
  solidObjects.push({type:"building",minX:x-w/2-1,maxX:x+w/2+1,minZ:z-d/2-1,maxZ:z+d/2+1});
+
+ // Rooftop detail (AC box / water tower block) on taller buildings
+ if(h>26&&Math.random()>0.35){
+  roofDummy.position.set(x+(Math.random()-.5)*(w*.3),h+1.6,z+(Math.random()-.5)*(d*.3));
+  roofDummy.scale.set(2.4,3.2,2.4);
+  roofDummy.rotation.set(0,0,0);
+  roofDummy.updateMatrix();
+  rooftopMatrices.push(roofDummy.matrix.clone());
+ }
+
  const floors=Math.max(2,Math.floor(h/4));
  const columns=Math.max(2,Math.floor(w/3));
  const sideColumns=Math.max(2,Math.floor(d/3));
@@ -392,6 +462,34 @@ for(let i=0;i<windowMatrices.length;i++)allWindows.setMatrixAt(i,windowMatrices[
 allWindows.instanceMatrix.needsUpdate=true;
 allWindows.frustumCulled=true;
 scene.add(allWindows);
+
+if(rooftopMatrices.length){
+ const rooftopBatch=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),mat(0x525861,.8,.2),rooftopMatrices.length);
+ for(let i=0;i<rooftopMatrices.length;i++)rooftopBatch.setMatrixAt(i,rooftopMatrices[i]);
+ rooftopBatch.instanceMatrix.needsUpdate=true;
+ scene.add(rooftopBatch);
+}
+
+/* NYC STREETLIGHTS (INSTANCED) */
+const lampPositions=[];
+for(let i=-360;i<=360;i+=48){
+ if(Math.abs(i)<26)continue;
+ lampPositions.push({x:i,z:12.6},{x:i,z:-12.6},{x:12.6,z:i},{x:-12.6,z:i});
+}
+const lampPoleMat=mat(0x1f242b,.4,.7);
+const lampBulbMat=new THREE.MeshStandardMaterial({color:0xfff0c4,emissive:0xffd27a,emissiveIntensity:1.1});
+const lampPoles=new THREE.InstancedMesh(new THREE.CylinderGeometry(.11,.15,6.8,6),lampPoleMat,lampPositions.length);
+const lampBulbs=new THREE.InstancedMesh(new THREE.SphereGeometry(.32,8,6),lampBulbMat,lampPositions.length);
+const lampDummy=new THREE.Object3D();
+lampPositions.forEach((p,i)=>{
+ lampDummy.position.set(p.x,3.4,p.z);lampDummy.scale.set(1,1,1);lampDummy.rotation.set(0,0,0);lampDummy.updateMatrix();
+ lampPoles.setMatrixAt(i,lampDummy.matrix);
+ lampDummy.position.set(p.x,6.9,p.z);lampDummy.updateMatrix();
+ lampBulbs.setMatrixAt(i,lampDummy.matrix);
+});
+lampPoles.instanceMatrix.needsUpdate=true;
+lampBulbs.instanceMatrix.needsUpdate=true;
+scene.add(lampPoles,lampBulbs);
 
 /* TREES */
 const treePositions=[];
@@ -820,27 +918,57 @@ function updateSharedPedestrians(){
 }
 createSharedPedestrians();
 
-/* VEHICLES (LOCAL + FIREBASE SYNCED) */
-function createVehicleMesh(color=0xd9483b,isBike=false){
+/* VEHICLES (UPGRADED GLOSS + HEADLIGHTS + NYC TAXI) */
+const headLightMat=new THREE.MeshStandardMaterial({color:0xfff6d6,emissive:0xffea9f,emissiveIntensity:1.1});
+const tailLightMat=new THREE.MeshStandardMaterial({color:0xff4444,emissive:0xd91c1c,emissiveIntensity:.95});
+const taxiSignMat=new THREE.MeshStandardMaterial({color:0xffe066,emissive:0xf2b705,emissiveIntensity:.85});
+
+function createVehicleMesh(color=0xd9483b,isBike=false,isTaxi=false){
  const group=new THREE.Group();
- const bodyMat=mat(color,.35,.25);
- const tireMat=mat(0x181b20,.9,.1);
- const wheelGeo=new THREE.CylinderGeometry(.48,.48,.34,12);
+ const bodyMat=new THREE.MeshStandardMaterial({color,roughness:.22,metalness:.65});
+ const tireMat=mat(0x16191e,.9,.15);
+ const wheelGeo=new THREE.CylinderGeometry(.48,.48,.36,14);
  wheelGeo.rotateZ(Math.PI/2);
+
  if(isBike){
-  addBox(0,.78,0,.42,.38,1.9,bodyMat,group);
+  addBox(0,.78,0,.44,.38,2.0,bodyMat,group);
   addBox(0,1.18,-.35,.32,.42,.55,mat(0x22272e),group);
+  addBox(0,.88,1.0,.28,.16,.08,headLightMat,group);
+  addBox(0,.88,-1.0,.26,.12,.08,tailLightMat,group);
   for(const wz of [-.85,.85]){const w=new THREE.Mesh(wheelGeo,tireMat);w.position.set(0,.48,wz);group.add(w);}
  }else{
-  addBox(0,.75,0,2.05,.68,4.3,bodyMat,group);
-  addBox(0,1.38,-.15,1.72,.62,2.1,windowMat,group);
-  for(const [wx,wz] of [[-1.08,-1.35],[1.08,-1.35],[-1.08,1.35],[1.08,1.35]]){
+  addBox(0,.72,0,2.1,.68,4.4,bodyMat,group);
+  addBox(0,1.34,-.15,1.76,.6,2.15,windowMat,group);
+  if(isTaxi)addBox(0,1.78,-.15,.72,.24,.34,taxiSignMat,group);
+  for(const lx of [-.72,.72]){
+   addBox(lx,.78,2.21,.42,.18,.08,headLightMat,group);
+   addBox(lx,.78,-2.21,.42,.16,.08,tailLightMat,group);
+  }
+  for(const [wx,wz] of [[-1.08,-1.38],[1.08,-1.38],[-1.08,1.38],[1.08,1.38]]){
    const w=new THREE.Mesh(wheelGeo,tireMat);w.position.set(wx,.48,wz);group.add(w);
   }
  }
  scene.add(group);
  return group;
 }
+
+function addStarterFleet(){
+ const fleet=[
+  {x:garageX+5,z:garageZ-15,color:0xf4c430,isBike:false,isTaxi:true},
+  {x:garageX+10,z:garageZ-15,color:0xd9483b,isBike:false,isTaxi:false},
+  {x:garageX,z:garageZ-15,color:0x2e86de,isBike:true,isTaxi:false},
+  {x:-8,z:24,color:0xf4c430,isBike:false,isTaxi:true}
+ ];
+ fleet.forEach((item,idx)=>{
+  const m=createVehicleMesh(item.color,item.isBike,item.isTaxi);
+  m.position.set(item.x,0,item.z);
+  m.rotation.y=idx===3?Math.PI/2:0;
+  m.userData={id:null,localStarter:true,isBike:item.isBike,isTaxi:item.isTaxi};
+  starterVehicles.push(m);
+  if(item.isBike)motorcycles.push(m);else cars.push(m);
+ });
+}
+addStarterFleet();
 
 function showMessage(text,duration=2400){
  messageBox.textContent=text;messageBox.style.display="block";
@@ -870,20 +998,31 @@ function collidesAt(x,z,radius=1.1){
 function setGarageOpen(open){garageOpen=open;garagePanel.style.display=open?"block":"none";}
 document.getElementById("closeGarage").onclick=()=>setGarageOpen(false);
 
-function spawnSyncedVehicle(isBike){
- if(!myUid)return;
+function spawnSyncedVehicle(isBike,isTaxi=false){
+ if(!myUid){
+  const m=createVehicleMesh(isTaxi?0xf4c430:(isBike?0xf0b429:0x27ae60),isBike,isTaxi);
+  m.position.set(garageX+(isBike?2:6),0,garageZ-14);
+  m.rotation.y=player.rotation.y;
+  m.userData={id:null,localStarter:true,isBike,isTaxi};
+  starterVehicles.push(m);
+  if(isBike)motorcycles.push(m);else cars.push(m);
+  setGarageOpen(false);
+  showMessage("Spawned local vehicle (offline).");
+  return;
+ }
  const id="veh_"+Date.now()+"_"+Math.random().toString(36).slice(2,6);
- const color=isBike?0xf0b429:0x27ae60;
+ const color=isTaxi?0xf4c430:(isBike?0xf0b429:0x27ae60);
  const payload={
   x:garageX+(isBike?2:6),y:0,z:garageZ-14,
   rotY:player.rotation.y,isBike:!!isBike,color,owner:myUid,updatedAt:Date.now()
  };
  set(ref(db,"cities/"+currentCity+"/vehicles/"+id),payload).catch(()=>{});
  setGarageOpen(false);
- showMessage(isBike?"Spawned synced motorcycle outside GiB Garage.":"Spawned synced car outside GiB Garage.");
+ showMessage(isTaxi?"Spawned NYC Yellow Cab!":(isBike?"Spawned synced motorcycle.":"Spawned synced car."));
 }
-document.getElementById("spawnCar").onclick=()=>spawnSyncedVehicle(false);
-document.getElementById("spawnBike").onclick=()=>spawnSyncedVehicle(true);
+document.getElementById("spawnCar").onclick=()=>spawnSyncedVehicle(false,false);
+document.getElementById("spawnTaxi").onclick=()=>spawnSyncedVehicle(false,true);
+document.getElementById("spawnBike").onclick=()=>spawnSyncedVehicle(true,false);
 
 function dropCash(amount=100){
  if(!myUid)return;
@@ -904,6 +1043,7 @@ function clearRoomListeners(){
  Object.values(dropMeshes).forEach(m=>scene.remove(m));
  remoteAvatars={};remoteVehicles={};dropMeshes={};
  cars.length=0;motorcycles.length=0;
+ starterVehicles.forEach(m=>{if(m.userData.isBike)motorcycles.push(m);else cars.push(m);});
 }
 
 function subscribeCity(city){
@@ -932,17 +1072,19 @@ function subscribeCity(city){
  unsubs.push(onValue(vRef,snap=>{
   const data=snap.val()||{};
   cars.length=0;motorcycles.length=0;
+  starterVehicles.forEach(m=>{if(m.userData.isBike)motorcycles.push(m);else cars.push(m);});
   for(const id of Object.keys(remoteVehicles)){
    if(!data[id]){scene.remove(remoteVehicles[id]);delete remoteVehicles[id];}
   }
   for(const [id,v] of Object.entries(data)){
    let mesh=remoteVehicles[id];
-   if(!mesh){mesh=createVehicleMesh(v.color||0xd9483b,!!v.isBike);remoteVehicles[id]=mesh;}
+   const isTaxi=v.color===0xf4c430;
+   if(!mesh){mesh=createVehicleMesh(v.color||0xd9483b,!!v.isBike,isTaxi);remoteVehicles[id]=mesh;}
    if(currentCar?.userData?.id!==id){
     mesh.position.set(v.x||0,v.y||0,v.z||0);
     mesh.rotation.y=v.rotY||0;
    }
-   mesh.userData={id,isBike:!!v.isBike};
+   mesh.userData={id,isBike:!!v.isBike,isTaxi};
    if(v.isBike)motorcycles.push(mesh);else cars.push(mesh);
   }
  }));
